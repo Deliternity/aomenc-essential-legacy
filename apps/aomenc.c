@@ -260,6 +260,7 @@ static const arg_def_t *const main_args[] = {
   &g_av1_codec_arg_defs.rt_dl,
   &g_av1_codec_arg_defs.ai_dl,
   &g_av1_codec_arg_defs.quietarg,
+  &g_av1_codec_arg_defs.progress,
   &g_av1_codec_arg_defs.verbosearg,
   &g_av1_codec_arg_defs.psnrarg,
   &g_av1_codec_arg_defs.use_webm,
@@ -629,6 +630,15 @@ static void parse_global_config(struct AvxEncoderConfig *global, char ***argv) {
   global->color_type = I420;
   global->csp = AOM_CSP_UNKNOWN;
   global->show_psnr = 0;
+  global->progress = 2;
+  global->use_color = 1;
+  {
+    const char *no_color = getenv("NO_COLOR");
+    if (no_color != NULL && no_color[0] != '\0') global->use_color = 0;
+  }
+#ifdef _WIN32
+  global->use_color = 0;
+#endif
 
   int cfg_included = 0;
   init_config(&global->encoder_config);
@@ -684,6 +694,11 @@ static void parse_global_config(struct AvxEncoderConfig *global, char ***argv) {
       global->color_type = I444;
     } else if (arg_match(&arg, &g_av1_codec_arg_defs.quietarg, argi)) {
       global->quiet = 1;
+    } else if (arg_match(&arg, &g_av1_codec_arg_defs.progress, argi)) {
+      global->progress = arg_parse_int(&arg);
+      if (global->progress < 0 || global->progress > 2) {
+        die("Error: Invalid progress mode (%d)\n", global->progress);
+      }
     } else if (arg_match(&arg, &g_av1_codec_arg_defs.verbosearg, argi)) {
       global->verbose = 1;
     } else if (arg_match(&arg, &g_av1_codec_arg_defs.limit, argi)) {
@@ -728,6 +743,11 @@ static void parse_global_config(struct AvxEncoderConfig *global, char ***argv) {
   /* Validate global config */
   if (global->passes == 0) {
     global->passes = 1;
+  }
+  if (global->quiet) {
+    global->progress = 0;
+  } else if (global->progress == 0) {
+    global->quiet = 1;
   }
 
   if (global->usage == AOM_USAGE_REALTIME && global->passes > 1) {
@@ -1752,7 +1772,7 @@ static void get_cx_data(struct stream_state *stream,
     switch (pkt->kind) {
       case AOM_CODEC_CX_FRAME_PKT:
         ++stream->frames_out;
-        if (!global->quiet)
+        if (!global->quiet && global->progress == 1)
           fprintf(stderr, " %6luF", (unsigned long)pkt->data.frame.sz);
 
         update_rate_histogram(stream->rate_hist, cfg, pkt);
@@ -1814,7 +1834,7 @@ static void get_cx_data(struct stream_state *stream,
           stream->psnr_sse_total[0] += pkt->data.psnr.sse[0];
           stream->psnr_samples_total[0] += pkt->data.psnr.samples[0];
           for (i = 0; i < 4; i++) {
-            if (!global->quiet)
+            if (!global->quiet && global->progress == 1)
               fprintf(stderr, "%.3f ", pkt->data.psnr.psnr[i]);
             stream->psnr_totals[0][i] += pkt->data.psnr.psnr[i];
           }
@@ -1826,7 +1846,7 @@ static void get_cx_data(struct stream_state *stream,
             stream->psnr_sse_total[1] += pkt->data.psnr.sse_hbd[0];
             stream->psnr_samples_total[1] += pkt->data.psnr.samples_hbd[0];
             for (i = 0; i < 4; i++) {
-              if (!global->quiet)
+              if (!global->quiet && global->progress == 1)
                 fprintf(stderr, "%.3f ", pkt->data.psnr.psnr_hbd[i]);
               stream->psnr_totals[1][i] += pkt->data.psnr.psnr_hbd[i];
             }
@@ -1962,6 +1982,154 @@ static void print_time(const char *label, int64_t etl) {
   } else {
     fprintf(stderr, "[%3s  unknown] ", label);
   }
+}
+
+static int compute_total_frames(const struct AvxInputContext *input,
+                                const struct AvxEncoderConfig *global) {
+  int file_frames = -1;
+
+  if (input->length > 0 && input->file != NULL) {
+    const uint64_t bps = (input->bit_depth > 8) ? 2 : 1;
+    const uint64_t y_bytes =
+        (uint64_t)input->width * (uint64_t)input->height * bps;
+    uint64_t uv_w = ((uint64_t)input->width + 1) >> 1;
+    uint64_t uv_h = ((uint64_t)input->height + 1) >> 1;
+
+    if (input->fmt == AOM_IMG_FMT_I444 || input->fmt == AOM_IMG_FMT_I44416) {
+      uv_w = input->width;
+      uv_h = input->height;
+    } else if (input->fmt == AOM_IMG_FMT_I422 ||
+               input->fmt == AOM_IMG_FMT_I42216) {
+      uv_h = input->height;
+    }
+
+    const uint64_t frame_bytes = y_bytes + 2 * uv_w * uv_h * bps;
+    if (frame_bytes > 0) {
+      if (input->file_type == FILE_TYPE_Y4M) {
+        const int64_t cur = (int64_t)ftello(input->file);
+        const int64_t len = (int64_t)input->length;
+        const int64_t rem = (cur >= 0 && len > cur) ? (len - cur) : 0;
+        const int64_t n = rem / (int64_t)(frame_bytes + 6);
+        if (n > 0 && n <= INT_MAX) file_frames = (int)n;
+      } else if (input->file_type == FILE_TYPE_RAW) {
+        const int64_t n = (int64_t)input->length / (int64_t)frame_bytes;
+        if (n > 0 && n <= INT_MAX) file_frames = (int)n;
+      }
+    }
+  }
+
+  if (file_frames > 0) {
+    const int max_in =
+        global->limit ? AOMMIN(global->limit, file_frames) : file_frames;
+    return max_in > global->skip_frames ? max_in - global->skip_frames : 0;
+  }
+  if (global->limit > 0) {
+    return global->limit > global->skip_frames
+               ? global->limit - global->skip_frames
+               : 0;
+  }
+  return -1;
+}
+
+static void print_detailed_progress(const struct AvxEncoderConfig *global,
+                                    int pass, int frames_done, int total_frames,
+                                    uint64_t nbytes, int64_t elapsed_us,
+                                    int final) {
+  char pass_buf[32] = "";
+  const double elapsed_sec =
+      elapsed_us > 0 ? (double)elapsed_us / 1000000.0 : 0.0;
+  int64_t ete_r = (int64_t)llround(elapsed_sec);
+  if (ete_r < 0) ete_r = 0;
+  const int ete_hours = (int)(ete_r / 3600);
+  const int ete_minutes = (int)((ete_r % 3600) / 60);
+  const int ete_seconds = (int)(ete_r % 60);
+  const double fps =
+      (frames_done > 0 && elapsed_sec > 0.0) ? (double)frames_done / elapsed_sec
+                                             : 0.0;
+  const double speed_val = (fps == 0.0 || fps >= 1.0) ? fps : fps * 60.0;
+  const char speed_unit = (fps == 0.0 || fps >= 1.0) ? 's' : 'm';
+  const double frame_rate =
+      (global->framerate.den > 0)
+          ? (double)global->framerate.num / (double)global->framerate.den
+          : 30.0;
+  const double kbps = (frames_done > 0)
+                          ? ((double)nbytes * 8.0 * frame_rate) /
+                                ((double)frames_done * 1000.0)
+                          : 0.0;
+  const double size_mb = (double)nbytes / 1000000.0;
+  const char *end = final ? "\033[K\n" : "\033[K";
+
+  if (global->passes > 1) {
+    snprintf(pass_buf, sizeof(pass_buf), "Pass %d/%d ", pass + 1,
+             global->passes);
+  }
+
+  if (total_frames > 0 && frames_done > 0) {
+    double rem = final ? 0.0 : (double)total_frames - (double)frames_done;
+    if (rem < 0.0) rem = 0.0;
+    const double eta = (elapsed_sec / (double)frames_done) * rem;
+    int64_t eta_r = (int64_t)llround(eta);
+    if (eta_r < 0) eta_r = 0;
+    const int eta_hours = (int)(eta_r / 3600);
+    const int eta_minutes = (int)((eta_r % 3600) / 60);
+    const int eta_seconds = (int)(eta_r % 60);
+    const int denom_frames = AOMMAX(total_frames, frames_done);
+    const double estsz =
+        final ? size_mb : size_mb * (double)denom_frames / (double)frames_done;
+
+    if (global->use_color) {
+      fprintf(stderr,
+              "\r%sEncoding: \x1b[33m%4d/%d Frames\x1b[0m @ "
+              "\x1b[32m%.2f\x1b[0m fp%c | \x1b[35m%.2f kb/s\x1b[0m | "
+              "Size: \x1b[31m%.2f MB\x1b[0m \x1b[38;5;248m[%.2f MB]\x1b[0m | "
+              "Time: \x1b[36m%d:%02d:%02d\x1b[0m "
+              "\x1b[38;5;248m[-%d:%02d:%02d]\x1b[0m %s",
+              pass_buf, frames_done, total_frames, speed_val, speed_unit, kbps,
+              size_mb, estsz, ete_hours, ete_minutes, ete_seconds, eta_hours,
+              eta_minutes, eta_seconds, end);
+    } else {
+      fprintf(stderr,
+              "\r%sEncoding: %4d/%d Frames @ %.2f fp%c | %.2f kb/s | "
+              "Size: %.2f MB [%.2f MB] | Time: %d:%02d:%02d [-%d:%02d:%02d] %s",
+              pass_buf, frames_done, total_frames, speed_val, speed_unit, kbps,
+              size_mb, estsz, ete_hours, ete_minutes, ete_seconds, eta_hours,
+              eta_minutes, eta_seconds, end);
+    }
+  } else if (total_frames > 0) {
+    if (global->use_color) {
+      fprintf(stderr,
+              "\r%sEncoding: \x1b[33m%4d/%d Frames\x1b[0m @ "
+              "\x1b[32m%.2f\x1b[0m fp%c | \x1b[35m%.2f kb/s\x1b[0m | "
+              "Size: \x1b[31m%.2f MB\x1b[0m | "
+              "Time: \x1b[36m%d:%02d:%02d\x1b[0m %s",
+              pass_buf, frames_done, total_frames, speed_val, speed_unit, kbps,
+              size_mb, ete_hours, ete_minutes, ete_seconds, end);
+    } else {
+      fprintf(stderr,
+              "\r%sEncoding: %4d/%d Frames @ %.2f fp%c | %.2f kb/s | "
+              "Size: %.2f MB | Time: %d:%02d:%02d %s",
+              pass_buf, frames_done, total_frames, speed_val, speed_unit, kbps,
+              size_mb, ete_hours, ete_minutes, ete_seconds, end);
+    }
+  } else {
+    if (global->use_color) {
+      fprintf(stderr,
+              "\r%sEncoding: \x1b[33m%4d Frames\x1b[0m @ "
+              "\x1b[32m%.2f\x1b[0m fp%c | \x1b[35m%.2f kb/s\x1b[0m | "
+              "Size: \x1b[31m%.2f MB\x1b[0m | "
+              "Time: \x1b[36m%d:%02d:%02d\x1b[0m %s",
+              pass_buf, frames_done, speed_val, speed_unit, kbps, size_mb,
+              ete_hours, ete_minutes, ete_seconds, end);
+    } else {
+      fprintf(stderr,
+              "\r%sEncoding: %4d Frames @ %.2f fp%c | %.2f kb/s | "
+              "Size: %.2f MB | Time: %d:%02d:%02d %s",
+              pass_buf, frames_done, speed_val, speed_unit, kbps, size_mb,
+              ete_hours, ete_minutes, ete_seconds, end);
+    }
+  }
+
+  if (!final) fflush(stderr);
 }
 
 static void clear_stream_count_state(struct stream_state *stream) {
@@ -2444,6 +2612,10 @@ int main(int argc, const char **argv_) {
     frame_avail = 1;
     got_data = 0;
 
+    const int total_frames = compute_total_frames(&input, &global);
+    struct aom_usec_timer pass_timer;
+    aom_usec_timer_start(&pass_timer);
+
     while (frame_avail || got_data) {
       struct aom_usec_timer timer;
 
@@ -2454,7 +2626,7 @@ int main(int argc, const char **argv_) {
         seen_frames =
             frames_in > global.skip_frames ? frames_in - global.skip_frames : 0;
 
-        if (!global.quiet) {
+        if (!global.quiet && global.progress == 1) {
           float fps = usec_to_fps(cx_time, seen_frames);
           fprintf(stderr, "\rPass %d/%d ", pass + 1, global.passes);
 
@@ -2523,6 +2695,13 @@ int main(int argc, const char **argv_) {
           get_cx_data(stream, &global, &got_data);
         }
 
+        if (!global.quiet && global.progress == 2 && streams != NULL) {
+          aom_usec_timer_mark(&pass_timer);
+          print_detailed_progress(&global, pass, (int)streams->frames_out,
+                                  total_frames, (uint64_t)streams->nbytes,
+                                  aom_usec_timer_elapsed(&pass_timer), 0);
+        }
+
         if (!got_data && input.length && streams != NULL &&
             !streams->frames_out) {
           lagged_count = global.limit ? seen_frames : ftello(input.file);
@@ -2558,12 +2737,20 @@ int main(int argc, const char **argv_) {
       }
 
       fflush(stdout);
-      if (!global.quiet) fprintf(stderr, "\033[K");
+      if (!global.quiet && global.progress == 1) fprintf(stderr, "\033[K");
     }
 
     if (stream_cnt > 1) fprintf(stderr, "\n");
 
-    if (!global.quiet) {
+    if (!global.quiet && global.progress == 2) {
+      aom_usec_timer_mark(&pass_timer);
+      const int64_t pass_elapsed_us = aom_usec_timer_elapsed(&pass_timer);
+      FOREACH_STREAM(stream, streams) {
+        print_detailed_progress(&global, pass, (int)stream->frames_out,
+                                total_frames, (uint64_t)stream->nbytes,
+                                pass_elapsed_us, 1);
+      }
+    } else if (!global.quiet) {
       FOREACH_STREAM(stream, streams) {
         const int64_t bpf =
             seen_frames ? (int64_t)(stream->nbytes * 8 / seen_frames) : 0;

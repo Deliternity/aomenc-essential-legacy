@@ -165,6 +165,9 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .rt_dl = ARG_DEF(NULL, "rt", 0, "Use Realtime Quality Deadline"),
   .ai_dl = ARG_DEF(NULL, "allintra", 0, "Use all intra mode"),
   .quietarg = ARG_DEF("q", "quiet", 0, "Do not print encode progress"),
+  .progress = ARG_DEF(NULL, "progress", 1,
+                      "Progress reporting style "
+                      "(0: off, 1: classic aomenc, 2: detailed (default))"),
   .verbosearg = ARG_DEF("v", "verbose", 0, "Show encoder parameters"),
   .psnrarg = ARG_DEF(
       NULL, "psnr", -1,

@@ -47,6 +47,7 @@ typedef struct av1_codec_arg_definitions {
   arg_def_t rt_dl;
   arg_def_t ai_dl;
   arg_def_t quietarg;
+  arg_def_t progress;
   arg_def_t verbosearg;
   arg_def_t psnrarg;
   arg_def_t use_cfg;

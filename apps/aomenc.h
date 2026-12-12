@@ -35,6 +35,8 @@ struct AvxEncoderConfig {
   unsigned int usage;
   ColorInputType color_type;
   int quiet;
+  int progress;
+  int use_color;
   int verbose;
   int limit;
   int skip_frames;
