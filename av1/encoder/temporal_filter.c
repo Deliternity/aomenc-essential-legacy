@@ -1091,6 +1091,12 @@ void av1_tf_do_filtering_row(AV1_COMP *cpi, ThreadData *td, int mb_row) {
   // Factor to control the filering strength.
   int filter_strength = cpi->oxcf.algo_cfg.arnr_strength;
   const GF_GROUP *gf_group = &cpi->ppi->gf_group;
+  FRAME_UPDATE_TYPE update_type = gf_group->update_type[cpi->gf_frame_index];
+  if (update_type == KF_UPDATE &&
+      cpi->oxcf.kf_cfg.enable_keyframe_filtering == 1 &&
+      cpi->oxcf.algo_cfg.arnr_strength > 0) {
+    filter_strength = 0;
+  }
   const FRAME_TYPE frame_type = gf_group->frame_type[cpi->gf_frame_index];
 
 #if CONFIG_AV1_HIGHBITDEPTH
