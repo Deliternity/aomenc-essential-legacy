@@ -253,7 +253,7 @@ struct av1_extracfg {
 
 #if !CONFIG_REALTIME_ONLY
 static const struct av1_extracfg default_extra_cfg = {
-  0,              // cpu_used
+  4,              // cpu_used
   1,              // enable_auto_alt_ref
   0,              // enable_auto_bwd_ref
   0,              // noise_sensitivity
@@ -268,7 +268,7 @@ static const struct av1_extracfg default_extra_cfg = {
   1,              // enable_tpl_model
   1,              // enable_keyframe_filtering
   7,              // arnr_max_frames
-  5,              // arnr_strength
+  2,              // arnr_strength
   0,              // min_gf_interval; 0 -> default decision
   0,              // max_gf_interval; 0 -> default decision
   0,              // gf_min_pyr_height
@@ -279,7 +279,7 @@ static const struct av1_extracfg default_extra_cfg = {
   0,                                          // enable rate guide deltaq
   "./rate_map.txt",                           // rate distribution input
   AOM_DIST_METRIC_PSNR,                       // dist_metric
-  10,                                         // cq_level
+  21,                                         // cq_level
   0,                                          // rc_max_intra_bitrate_pct
   0,                                          // rc_max_inter_bitrate_pct
   0,                                          // gf_cbr_boost_pct
@@ -364,7 +364,7 @@ static const struct av1_extracfg default_extra_cfg = {
 #if CONFIG_DENOISE
   0,   // noise_level
   32,  // noise_block_size
-  1,   // enable_dnl_denoising
+  0,   // enable_dnl_denoising
 #endif
 
   0,  // enable_low_complexity_decode
@@ -427,7 +427,7 @@ static const struct av1_extracfg default_extra_cfg = {
   0,              // enable_tpl_model
   0,              // enable_keyframe_filtering
   7,              // arnr_max_frames
-  5,              // arnr_strength
+  2,              // arnr_strength
   0,              // min_gf_interval; 0 -> default decision
   0,              // max_gf_interval; 0 -> default decision
   0,              // gf_min_pyr_height
@@ -438,7 +438,7 @@ static const struct av1_extracfg default_extra_cfg = {
   0,                                          // enable rate guide deltaq
   "./rate_map.txt",                           // rate distribution input
   AOM_DIST_METRIC_PSNR,                       // dist_metric
-  10,                                         // cq_level
+  21,                                         // cq_level
   300,                                        // rc_max_intra_bitrate_pct
   0,                                          // rc_max_inter_bitrate_pct
   0,                                          // gf_cbr_boost_pct
@@ -523,7 +523,7 @@ static const struct av1_extracfg default_extra_cfg = {
 #if CONFIG_DENOISE
   0,   // noise_level
   32,  // noise_block_size
-  1,   // enable_dnl_denoising
+  0,   // enable_dnl_denoising
 #endif
 
   0,  // enable_low_complexity_decode
@@ -5192,7 +5192,7 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
   {
       // NOLINT
       AOM_USAGE_GOOD_QUALITY,  // g_usage - non-realtime usage
-      0,                       // g_threads
+      2,                       // g_threads
       0,                       // g_profile
 
       320,         // g_w
@@ -5200,8 +5200,8 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
       0,           // g_limit
       0,           // g_forced_max_frame_width
       0,           // g_forced_max_frame_height
-      AOM_BITS_8,  // g_bit_depth
-      8,           // g_input_bit_depth
+      CONFIG_AV1_HIGHBITDEPTH ? AOM_BITS_10 : AOM_BITS_8,  // g_bit_depth
+      8,                                                   // g_input_bit_depth
 
       { 1, 30 },  // g_timebase
 
@@ -5222,7 +5222,7 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
       63,                 // rc_superres_qthresh
       32,                 // rc_superres_kf_qthresh
 
-      AOM_VBR,      // rc_end_usage
+      AOM_Q,        // rc_end_usage
       { NULL, 0 },  // rc_twopass_stats_in
       { NULL, 0 },  // rc_firstpass_mb_stats_in
       256,          // rc_target_bitrate
@@ -5242,8 +5242,8 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
       // keyframing settings (kf)
       0,                       // fwd_kf_enabled
       AOM_KF_AUTO,             // kf_mode
-      0,                       // kf_min_dist
-      9999,                    // kf_max_dist
+      33,                      // kf_min_dist
+      225,                     // kf_max_dist
       0,                       // sframe_dist
       1,                       // sframe_mode
       0,                       // large_scale_tile
@@ -5263,7 +5263,7 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
   {
       // NOLINT
       AOM_USAGE_REALTIME,  // g_usage - real-time usage
-      0,                   // g_threads
+      2,                   // g_threads
       0,                   // g_profile
 
       320,         // g_w
@@ -5271,8 +5271,8 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
       0,           // g_limit
       0,           // g_forced_max_frame_width
       0,           // g_forced_max_frame_height
-      AOM_BITS_8,  // g_bit_depth
-      8,           // g_input_bit_depth
+      CONFIG_AV1_HIGHBITDEPTH ? AOM_BITS_10 : AOM_BITS_8,  // g_bit_depth
+      8,                                                   // g_input_bit_depth
 
       { 1, 30 },  // g_timebase
 
@@ -5293,7 +5293,7 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
       63,                 // rc_superres_qthresh
       32,                 // rc_superres_kf_qthresh
 
-      AOM_CBR,      // rc_end_usage
+      AOM_Q,        // rc_end_usage
       { NULL, 0 },  // rc_twopass_stats_in
       { NULL, 0 },  // rc_firstpass_mb_stats_in
       256,          // rc_target_bitrate
@@ -5313,8 +5313,8 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
       // keyframing settings (kf)
       0,                       // fwd_kf_enabled
       AOM_KF_AUTO,             // kf_mode
-      0,                       // kf_min_dist
-      9999,                    // kf_max_dist
+      33,                      // kf_min_dist
+      225,                     // kf_max_dist
       0,                       // sframe_dist
       1,                       // sframe_mode
       0,                       // large_scale_tile
@@ -5334,7 +5334,7 @@ static const aom_codec_enc_cfg_t encoder_usage_cfg[] = {
   {
       // NOLINT
       AOM_USAGE_ALL_INTRA,  // g_usage - all intra usage
-      0,                    // g_threads
+      2,                    // g_threads
       0,                    // g_profile
 
       320,         // g_w

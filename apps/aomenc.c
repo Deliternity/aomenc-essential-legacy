@@ -727,18 +727,7 @@ static void parse_global_config(struct AvxEncoderConfig *global, char ***argv) {
   }
   /* Validate global config */
   if (global->passes == 0) {
-#if CONFIG_AV1_ENCODER
-    // Make default AV1 passes = 2 until there is a better quality 1-pass
-    // encoder
-    if (global->codec != NULL)
-      global->passes =
-          (strcmp(get_short_name_by_aom_encoder(global->codec), "av1") == 0 &&
-           global->usage != AOM_USAGE_REALTIME)
-              ? 2
-              : 1;
-#else
     global->passes = 1;
-#endif
   }
 
   if (global->usage == AOM_USAGE_REALTIME && global->passes > 1) {
