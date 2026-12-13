@@ -1,0 +1,750 @@
+# Inspired by SVT-AV1-Essential, Akatmks/build-svt-av1, and Uranite/SVT-AV1-Essential-Builds.
+# Multi-platform static builds (Generic & LTO + PGO Optimized) with FFMS2 and WebM support.
+
+name: auto build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.config.name }}
+    runs-on: ${{ matrix.config.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - name: "Windows_Optimized"
+            os: windows-latest
+            platform: windows
+            mode: optimized
+            arch_cflags: "-march=x86-64-v3 -mtune=znver2 -mno-gather"
+            dep_arch_cflags: "-march=x86-64-v3 -mtune=znver2"
+            ext: ".exe"
+          - name: "Windows_Generic"
+            os: windows-latest
+            platform: windows
+            mode: generic
+            arch_cflags: ""
+            dep_arch_cflags: ""
+            ext: ".exe"
+          - name: "Linux_Optimized"
+            os: ubuntu-latest
+            platform: linux
+            mode: optimized
+            arch_cflags: "-march=x86-64-v3 -mtune=znver2 -mno-gather"
+            dep_arch_cflags: "-march=x86-64-v3 -mtune=znver2"
+            ext: ""
+          - name: "Linux_Generic"
+            os: ubuntu-latest
+            platform: linux
+            mode: generic
+            arch_cflags: ""
+            dep_arch_cflags: ""
+            ext: ""
+          - name: "MacOS_Arm_Optimized"
+            os: macos-latest
+            platform: macos
+            mode: optimized
+            arch_cflags: "-march=armv8.5-a+simd+crypto -mtune=apple-m3"
+            dep_arch_cflags: "-march=armv8.5-a+simd+crypto -mtune=apple-m3"
+            ext: ""
+          - name: "MacOS_Arm_Generic"
+            os: macos-latest
+            platform: macos
+            mode: generic
+            arch_cflags: ""
+            dep_arch_cflags: ""
+            ext: ""
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      # -----------------------------------------------------------------------
+      # Toolchain & Environment Setup
+      # -----------------------------------------------------------------------
+      - name: Setup MSYS2 (Windows)
+        if: matrix.config.platform == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          path-type: inherit
+          install: >-
+            mingw-w64-clang-x86_64-pkgconf
+            mingw-w64-clang-x86_64-ninja
+            mingw-w64-clang-x86_64-nasm
+
+      - name: Install system packages (Linux)
+        if: matrix.config.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkgconf meson nasm python3 perl
+
+      - name: Install system packages (macOS)
+        if: matrix.config.platform == 'macos'
+        run: |
+          brew install llvm lld ninja pkgconf meson
+          echo "/opt/homebrew/opt/llvm/bin" >> "$GITHUB_PATH"
+          echo "/opt/homebrew/opt/lld/bin" >> "$GITHUB_PATH"
+
+      - name: Setup LLVM (Windows)
+        if: matrix.config.platform == 'windows'
+        uses: ZhongRuoyu/setup-llvm@v0
+        with:
+          llvm-version: 22
+
+      - name: Setup LLVM (Linux)
+        if: matrix.config.platform == 'linux'
+        uses: ZhongRuoyu/setup-llvm@v0
+
+      - name: Setup CMake & Meson (Windows)
+        if: matrix.config.platform == 'windows'
+        uses: lukka/get-cmake@latest
+
+      - name: Install Meson (Windows)
+        if: matrix.config.platform == 'windows'
+        shell: pwsh
+        run: pip install meson
+
+      - name: Remove MSYS2 coreutils link.exe to prevent shadowing MSVC link.exe (Windows)
+        if: matrix.config.platform == 'windows'
+        shell: msys2 {0}
+        run: rm -f /usr/bin/link.exe
+
+      # -----------------------------------------------------------------------
+      # PGO Training Video Setup (Optimized builds only)
+      # -----------------------------------------------------------------------
+      - name: Setup FFmpeg for PGO video (Windows & Linux)
+        if: matrix.config.mode == 'optimized' && matrix.config.platform != 'macos'
+        uses: AnimMouse/setup-ffmpeg@v1
+
+      - name: Setup FFmpeg for PGO video (macOS)
+        if: matrix.config.mode == 'optimized' && matrix.config.platform == 'macos'
+        run: brew install ffmpeg
+
+      - name: Checkout PGO training clip (FoodMarket2)
+        if: matrix.config.mode == 'optimized'
+        uses: actions/checkout@v7
+        with:
+          repository: Akatmks/build-svt-av1
+          ref: FoodMarket2
+          path: PGO
+
+      - name: Prepare PGO Y4M input (Windows)
+        if: matrix.config.mode == 'optimized' && matrix.config.platform == 'windows'
+        shell: msys2 {0}
+        working-directory: PGO
+        run: |
+          cat PGO.mkv.* > PGO.mkv
+          ffmpeg -i PGO.mkv -strict -1 -f yuv4mpegpipe -pix_fmt yuv420p10le PGO.y4m
+
+      - name: Prepare PGO Y4M input (Linux & macOS)
+        if: matrix.config.mode == 'optimized' && matrix.config.platform != 'windows'
+        shell: bash
+        working-directory: PGO
+        run: |
+          cat PGO.mkv.* > PGO.mkv
+          ffmpeg -i PGO.mkv -strict -1 -f yuv4mpegpipe -pix_fmt yuv420p10le PGO.y4m
+
+      # -----------------------------------------------------------------------
+      # Static FFMS2 & Dependencies (zlib, dav1d, FFmpeg, ffms2)
+      # -----------------------------------------------------------------------
+      - name: Setup MSVC Developer Command Prompt (Windows)
+        if: matrix.config.platform == 'windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Checkout FFMS2 source
+        uses: actions/checkout@v7
+        with:
+          repository: Uranite/ffms2
+          path: deps/src/ffms2
+
+      - name: Build static FFMS2 and dependencies (Windows)
+        if: matrix.config.platform == 'windows'
+        shell: msys2 {0}
+        working-directory: deps/src
+        env:
+          ARCH_CFLAGS: ${{ matrix.config.dep_arch_cflags }}
+          MODE: ${{ matrix.config.mode }}
+        run: |
+          set -e
+          export CC="clang"
+          export CXX="clang++"
+          mkdir -p ../install
+          INSTALL_PREFIX="$(cd ../install && pwd)"
+          INSTALL_PREFIX_MIXED="$(cygpath -m "$INSTALL_PREFIX")"
+
+          if [ "$MODE" = "optimized" ]; then
+            DEP_CFLAGS="-flto -O3 -DNDEBUG ${ARCH_CFLAGS}"
+            MESON_LTO="-Db_lto=true -Doptimization=3"
+            FFMPEG_LTO="--enable-lto=full"
+            FFMPEG_CFLAGS="-flto -DNDEBUG ${ARCH_CFLAGS} /clang:-O3"
+          else
+            DEP_CFLAGS="-O2 -DNDEBUG ${ARCH_CFLAGS}"
+            MESON_LTO="-Db_lto=false -Doptimization=2"
+            FFMPEG_LTO=""
+            FFMPEG_CFLAGS="-DNDEBUG ${ARCH_CFLAGS} /clang:-O2"
+          fi
+
+          git clone --depth 1 https://github.com/madler/zlib.git
+          cd zlib
+          cmake --fresh -B zlib_build -G Ninja \
+            -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_STATIC=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
+            -DCMAKE_C_FLAGS_RELEASE="${DEP_CFLAGS}" \
+            -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
+          cmake --build zlib_build
+          cmake --install zlib_build
+          cd ..
+
+          git clone --depth 1 https://code.videolan.org/videolan/dav1d.git
+          cd dav1d
+          meson setup build \
+            --prefix="$INSTALL_PREFIX" \
+            --default-library=static \
+            --buildtype=release \
+            -Db_vscrt=mt \
+            ${MESON_LTO} \
+            -Denable_tools=false \
+            -Denable_examples=false \
+            -Dc_args="-DNDEBUG ${ARCH_CFLAGS}" \
+            -Dc_link_args="-fuse-ld=lld"
+          meson install -C build
+          mv "$INSTALL_PREFIX/lib/libdav1d.a" "$INSTALL_PREFIX/lib/dav1d.lib" || true
+          cd ..
+
+          git clone --depth 1 -b n8.1.2 https://github.com/FFmpeg/FFmpeg.git
+          cd FFmpeg
+          export PKG_CONFIG_PATH="$INSTALL_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH"
+          sed -i 's/if test "$cc_type" = "clang"; then/if true; then/' configure
+          sed -i 's/test "$cc_type" != "$ld_type" && die "LTO requires same compiler and linker"/true/' configure
+          sed -i 's/echo zlib.lib ;;/echo zs.lib ;;/' configure
+          sed -i 's|gsub(/\\\\/, "/");|gsub(/\\\\\\\\/, "/");|' configure
+          sed -i 's|$(Q)echo $^ > $@.objs|$(file >$@.objs,$^)|' ffbuild/library.mak
+
+          export INCLUDE="$INSTALL_PREFIX_MIXED/include;$INCLUDE"
+          export LIB="$INSTALL_PREFIX_MIXED/lib;$LIB"
+
+          ./configure \
+            --prefix="$INSTALL_PREFIX" \
+            --cc="clang-cl" \
+            --cxx="clang-cl" \
+            --as="clang-cl" \
+            --ld="lld-link" \
+            --ar="llvm-ar" \
+            --ranlib="llvm-ranlib" \
+            --nm="llvm-nm" \
+            --strip="llvm-strip" \
+            --toolchain="msvc" \
+            ${FFMPEG_LTO} \
+            --extra-cflags="${FFMPEG_CFLAGS}" \
+            --extra-libs="dav1d.lib zs.lib" \
+            --disable-shared \
+            --enable-static \
+            --pkg-config-flags="--static" \
+            --disable-programs --disable-doc --disable-network --disable-autodetect \
+            --disable-debug --disable-encoders --disable-muxers --disable-filters \
+            --disable-avfilter --disable-devices --disable-hwaccels \
+            --enable-libdav1d --enable-zlib || (cat ffbuild/config.log; exit 1)
+          make -j$(nproc)
+          make install
+          cd ..
+
+          for pc in "$INSTALL_PREFIX"/lib/pkgconfig/*.pc; do
+            sed -i 's/-libpath:/-L/g' "$pc"
+            sed -i 's/ \([a-zA-Z0-9_\-]*\)\.lib/ -l\1/g' "$pc"
+          done
+
+          cd ffms2
+          cmake -B build_ffms2 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_AVISYNTH=OFF \
+            -DENABLE_VAPOURSYNTH=OFF \
+            -DENABLE_TOOLS=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
+            -DCMAKE_CXX_FLAGS="${DEP_CFLAGS}" \
+            -DCMAKE_C_FLAGS="${DEP_CFLAGS}" \
+            -DZLIB_INCLUDE_DIR="$INSTALL_PREFIX/include" \
+            -DZLIB_LIBRARY="$INSTALL_PREFIX/lib/zs.lib" \
+            -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
+          cmake --build build_ffms2
+          cmake --install build_ffms2
+
+          for pc in "$INSTALL_PREFIX"/lib/pkgconfig/*.pc; do
+            sed -i 's/-libpath:/-L/g' "$pc"
+            sed -i 's/ \([a-zA-Z0-9_\-]*\)\.lib/ -l\1/g' "$pc"
+          done
+
+      - name: Build static FFMS2 and dependencies (Linux & macOS)
+        if: matrix.config.platform != 'windows'
+        shell: bash
+        working-directory: deps/src
+        env:
+          ARCH_CFLAGS: ${{ matrix.config.dep_arch_cflags }}
+          MODE: ${{ matrix.config.mode }}
+          PLATFORM: ${{ matrix.config.platform }}
+        run: |
+          set -e
+          export CC="clang"
+          export CXX="clang++"
+          mkdir -p ../install
+          INSTALL_PREFIX="$(cd ../install && pwd)"
+          JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+
+          if [ "$MODE" = "optimized" ]; then
+            DEP_CFLAGS="-fPIC -O3 -DNDEBUG ${ARCH_CFLAGS}"
+            MESON_OPT="-Doptimization=3"
+          else
+            DEP_CFLAGS="-fPIC -O2 -DNDEBUG ${ARCH_CFLAGS}"
+            MESON_OPT="-Doptimization=2"
+          fi
+
+          git clone --depth 1 https://github.com/madler/zlib.git
+          cd zlib
+          cmake --fresh -B zlib_build -G Ninja \
+            -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_STATIC=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_AR="$(command -v llvm-ar)" \
+            -DCMAKE_RANLIB="$(command -v llvm-ranlib)" \
+            -DCMAKE_C_FLAGS_RELEASE="${DEP_CFLAGS}" \
+            -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
+          cmake --build zlib_build
+          cmake --install zlib_build
+          rm -f "$INSTALL_PREFIX"/lib/libz.so* "$INSTALL_PREFIX"/lib/libz*.dylib
+          cd ..
+
+          git clone --depth 1 https://code.videolan.org/videolan/dav1d.git
+          cd dav1d
+          AR=llvm-ar RANLIB=llvm-ranlib meson setup build \
+            --prefix="$INSTALL_PREFIX" \
+            --libdir=lib \
+            --default-library=static \
+            --buildtype=release \
+            -Db_staticpic=true \
+            -Db_lto=false \
+            ${MESON_OPT} \
+            -Denable_tools=false \
+            -Denable_examples=false \
+            -Dc_args="-DNDEBUG ${ARCH_CFLAGS}" \
+            -Dc_link_args="-fuse-ld=lld"
+          meson install -C build
+          cd ..
+
+          git clone --depth 1 -b n8.1.2 https://github.com/FFmpeg/FFmpeg.git
+          cd FFmpeg
+          export PKG_CONFIG_PATH="$INSTALL_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH"
+          ./configure \
+            --prefix="$INSTALL_PREFIX" \
+            --cc="clang" \
+            --cxx="clang++" \
+            --ar="llvm-ar" \
+            --ranlib="llvm-ranlib" \
+            --nm="llvm-nm" \
+            --strip="llvm-strip" \
+            --enable-pic \
+            --extra-cflags="${DEP_CFLAGS}" \
+            --extra-ldflags="-fuse-ld=lld -L$INSTALL_PREFIX/lib" \
+            --disable-shared \
+            --enable-static \
+            --pkg-config-flags="--static" \
+            --disable-programs --disable-doc --disable-network --disable-autodetect \
+            --disable-debug --disable-encoders --disable-muxers --disable-filters \
+            --disable-avfilter --disable-devices --disable-hwaccels \
+            --enable-libdav1d --enable-zlib || (cat ffbuild/config.log; exit 1)
+          make -j"$JOBS"
+          make install
+          cd ..
+
+          cd ffms2
+          PKG_CONFIG_PATH="$INSTALL_PREFIX/lib/pkgconfig:$PKG_CONFIG_PATH" cmake -B build_ffms2 -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_AVISYNTH=OFF \
+            -DENABLE_VAPOURSYNTH=OFF \
+            -DENABLE_TOOLS=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DZLIB_INCLUDE_DIR="$INSTALL_PREFIX/include" \
+            -DZLIB_LIBRARY="$INSTALL_PREFIX/lib/libz.a" \
+            -DCMAKE_AR="$(command -v llvm-ar)" \
+            -DCMAKE_RANLIB="$(command -v llvm-ranlib)" \
+            -DCMAKE_CXX_FLAGS="${DEP_CFLAGS}" \
+            -DCMAKE_C_FLAGS="${DEP_CFLAGS}" \
+            -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX"
+          cmake --build build_ffms2
+          cmake --install build_ffms2
+
+      # -----------------------------------------------------------------------
+      # Build aomenc-essential (Generic & Optimized with PGO)
+      # -----------------------------------------------------------------------
+      - name: Build aomenc-essential (Windows)
+        if: matrix.config.platform == 'windows'
+        shell: msys2 {0}
+        env:
+          MODE: ${{ matrix.config.mode }}
+          ARCH_CFLAGS: ${{ matrix.config.arch_cflags }}
+          CONFIG_NAME: ${{ matrix.config.name }}
+        run: |
+          set -e
+
+          DEPS_PREFIX="$(pwd)/deps/install"
+          DEPS_PREFIX_MIXED="$(cygpath -m "$DEPS_PREFIX")"
+          DEPS_PC_DIR="$DEPS_PREFIX/lib/pkgconfig"
+          export PKG_CONFIG_PATH="$(cygpath -u -a "$DEPS_PC_DIR"):$PKG_CONFIG_PATH"
+          PKG_CONFIG_WIN="$(cygpath -m "$(command -v pkg-config)")"
+
+          echo "FFMS2 pkg-config static flags:"
+          pkg-config --cflags --libs --static ffms2
+
+          COMMON_CMAKE_ARGS=(
+            -G Ninja
+            -DCMAKE_C_COMPILER=clang
+            -DCMAKE_CXX_COMPILER=clang++
+            -DCMAKE_BUILD_TYPE=Release
+            -DCMAKE_PREFIX_PATH="$DEPS_PREFIX_MIXED"
+            -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG_WIN"
+            -DBUILD_SHARED_LIBS=OFF
+            -DENABLE_DOCS=OFF
+            -DENABLE_TESTS=OFF
+            -DENABLE_EXAMPLES=OFF
+            -DENABLE_TOOLS=OFF
+            -DCONFIG_AV1_DECODER=0
+            -DCONFIG_TUNE_VMAF=0
+            -DCONFIG_TUNE_BUTTERAUGLI=0
+            -DCONFIG_WEBM_IO=1
+            -DCONFIG_FFMS2=1
+            -DSTATIC_LINK_FFMS2=1
+            -DTHREADS_PREFER_PTHREAD_FLAG=OFF
+            -DCMAKE_USE_WIN32_THREADS_INIT=ON
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+          )
+          EXTRA_LDFLAGS="-fuse-ld=lld"
+
+          run_cmake_build() {
+            local cflags="$1"
+            local ldflags="$2"
+            rm -rf aom_build
+            cmake --fresh -B aom_build "${COMMON_CMAKE_ARGS[@]}" \
+              -DCMAKE_C_FLAGS_RELEASE="$cflags" \
+              -DCMAKE_CXX_FLAGS_RELEASE="$cflags" \
+              -DCMAKE_EXE_LINKER_FLAGS_RELEASE="$ldflags"
+            ninja -v -C aom_build aomenc
+          }
+
+          if [ "$MODE" = "generic" ]; then
+            run_cmake_build "-DNDEBUG -O2" "${EXTRA_LDFLAGS}"
+          else
+            OPT_CFLAGS="-DNDEBUG -O3 -fno-exceptions -fno-rtti -fno-stack-protector -fno-sanitize=all -fno-dwarf2-cfi-asm -Wno-deprecated ${ARCH_CFLAGS} -flto=full -fwhole-program-vtables"
+            OPT_LDFLAGS="${EXTRA_LDFLAGS} -flto=full -fwhole-program-vtables"
+
+            run_cmake_build "${OPT_CFLAGS} -fprofile-generate=PGO -ftemporal-profile" "${OPT_LDFLAGS} -fprofile-generate=PGO"
+
+            rm -f PGO/*.profraw PGO/default.profdata
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc.exe --cpu-used=4 --threads=4 --cq-level=21 --limit=60 -o PGO/out.webm PGO/PGO.mkv
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc.exe --cpu-used=2 --threads=4 --cq-level=21 --limit=15 --ivf -o PGO/out.ivf PGO/PGO.y4m
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc.exe --cpu-used=6 --threads=4 --cq-level=30 --bit-depth=8 --limit=40 -o PGO/out8.webm PGO/PGO.y4m
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc.exe --rt --cpu-used=8 --threads=4 --limit=40 -o PGO/out_rt.webm PGO/PGO.y4m
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc.exe --allintra --cpu-used=4 --threads=4 --limit=10 --ivf -o PGO/out_ai.ivf PGO/PGO.y4m
+            rm -f PGO/out.webm PGO/out.ivf PGO/out8.webm PGO/out_rt.webm PGO/out_ai.ivf
+
+            llvm-profdata merge -o PGO/default.profdata PGO/*.profraw
+
+            PROFDATA_PATH="$(cygpath -m -a PGO/default.profdata)"
+            run_cmake_build "${OPT_CFLAGS} -fvisibility=hidden -fvisibility-inlines-hidden -fprofile-use=${PROFDATA_PATH} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date" "${OPT_LDFLAGS} -fvisibility=hidden -fvisibility-inlines-hidden"
+          fi
+
+          NO_COLOR=1 aom_build/aomenc.exe --version
+          NO_COLOR=1 aom_build/aomenc.exe --version | grep -q "FFMS2.*Yes"
+          NO_COLOR=1 aom_build/aomenc.exe --version | grep -q "WEBM.*Yes"
+          llvm-objdump -p aom_build/aomenc.exe | grep "DLL Name:"
+          if llvm-objdump -p aom_build/aomenc.exe | grep "DLL Name:" | grep -qiE "ffms2|avcodec|avformat|avutil|swscale|dav1d|zlib|zs\.dll|vcruntime|msvcp|winpthread"; then
+            echo "ERROR: Unexpected dynamic library dependency detected in aomenc.exe!"
+            exit 1
+          fi
+          if [ "$MODE" = "optimized" ]; then
+            aom_build/aomenc.exe --cpu-used=6 --limit=5 -o PGO/smoke.webm PGO/PGO.mkv
+            rm -f PGO/smoke.webm
+          fi
+
+          mkdir -p dist
+          cp aom_build/aomenc.exe "dist/aomenc-essential-${CONFIG_NAME}.exe"
+
+      - name: Build aomenc-essential (Linux & macOS)
+        if: matrix.config.platform != 'windows'
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.config.platform }}
+          MODE: ${{ matrix.config.mode }}
+          ARCH_CFLAGS: ${{ matrix.config.arch_cflags }}
+          CONFIG_NAME: ${{ matrix.config.name }}
+        run: |
+          set -e
+
+          DEPS_PREFIX="$PWD/deps/install"
+          DEPS_PC_DIR="$DEPS_PREFIX/lib/pkgconfig"
+          export PKG_CONFIG_PATH="$DEPS_PC_DIR:$PKG_CONFIG_PATH"
+
+          echo "FFMS2 pkg-config static flags:"
+          pkg-config --cflags --libs --static ffms2
+
+          COMMON_CMAKE_ARGS=(
+            -G Ninja
+            -DCMAKE_C_COMPILER=clang
+            -DCMAKE_CXX_COMPILER=clang++
+            -DCMAKE_BUILD_TYPE=Release
+            -DCMAKE_PREFIX_PATH="$DEPS_PREFIX"
+            -DBUILD_SHARED_LIBS=OFF
+            -DENABLE_DOCS=OFF
+            -DENABLE_TESTS=OFF
+            -DENABLE_EXAMPLES=OFF
+            -DENABLE_TOOLS=OFF
+            -DCONFIG_AV1_DECODER=0
+            -DCONFIG_TUNE_VMAF=0
+            -DCONFIG_TUNE_BUTTERAUGLI=0
+            -DCONFIG_WEBM_IO=1
+            -DCONFIG_FFMS2=1
+            -DSTATIC_LINK_FFMS2=1
+          )
+
+          if [ "$PLATFORM" = "linux" ]; then
+            COMMON_CMAKE_ARGS+=(
+              -DCMAKE_AR="$(command -v llvm-ar)"
+              -DCMAKE_RANLIB="$(command -v llvm-ranlib)"
+            )
+            if [ "$MODE" = "optimized" ]; then
+              COMMON_CMAKE_ARGS+=(-DCONFIG_PIC=0)
+            fi
+          elif [ "$PLATFORM" = "macos" ]; then
+            LLVM_PREFIX="/opt/homebrew/opt/llvm"
+            COMMON_CMAKE_ARGS+=(
+              -DCMAKE_OSX_ARCHITECTURES=arm64
+              -DCMAKE_AR="$LLVM_PREFIX/bin/llvm-ar"
+              -DCMAKE_RANLIB="$LLVM_PREFIX/bin/llvm-ranlib"
+            )
+          fi
+          EXTRA_LDFLAGS="-fuse-ld=lld --rtlib=compiler-rt"
+
+          run_cmake_build() {
+            local cflags="$1"
+            local ldflags="$2"
+            rm -rf aom_build
+            if [ "$PLATFORM" = "macos" ]; then
+              CFLAGS="$cflags" CXXFLAGS="$cflags" LDFLAGS="$ldflags" cmake --fresh -B aom_build "${COMMON_CMAKE_ARGS[@]}"
+            else
+              cmake --fresh -B aom_build "${COMMON_CMAKE_ARGS[@]}" \
+                -DCMAKE_C_FLAGS_RELEASE="$cflags" \
+                -DCMAKE_CXX_FLAGS_RELEASE="$cflags" \
+                -DCMAKE_EXE_LINKER_FLAGS_RELEASE="$ldflags"
+            fi
+            ninja -v -C aom_build aomenc
+          }
+
+          if [ "$MODE" = "generic" ]; then
+            run_cmake_build "-DNDEBUG -O2" "${EXTRA_LDFLAGS}"
+          else
+            OPT_CFLAGS="-DNDEBUG -O3 -fno-exceptions -fno-rtti -fno-stack-protector -fno-sanitize=all -fno-dwarf2-cfi-asm -Wno-deprecated ${ARCH_CFLAGS}"
+            OPT_LDFLAGS="${EXTRA_LDFLAGS}"
+
+            if [ "$PLATFORM" = "linux" ]; then
+              OPT_CFLAGS="${OPT_CFLAGS} -fno-semantic-interposition -fno-stack-clash-protection -fno-pic -fno-pie -flto=thin -fwhole-program-vtables"
+              OPT_LDFLAGS="${OPT_LDFLAGS} -no-pie -flto=thin -fwhole-program-vtables -Wl,--lto-O3 -Wl,-O3 -Wl,--as-needed -Wl,--gc-sections -Wl,--icf=all -Wl,--strip-all -Wl,-z,norelro -Wl,--build-id=none -Wl,--relax -Wl,-z,noseparate-code -Wl,-znow"
+            elif [ "$PLATFORM" = "macos" ]; then
+              OPT_CFLAGS="${OPT_CFLAGS} -flto=full -fwhole-program-vtables"
+              OPT_LDFLAGS="${OPT_LDFLAGS} -flto=full -fwhole-program-vtables -Wl,--lto-O3 -Wl,-O3"
+            fi
+
+            run_cmake_build "${OPT_CFLAGS} -fprofile-generate=PGO -ftemporal-profile" "${OPT_LDFLAGS} -fprofile-generate=PGO"
+
+            rm -f PGO/*.profraw PGO/default.profdata
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc --cpu-used=4 --threads=4 --cq-level=21 --limit=60 -o PGO/out.webm PGO/PGO.mkv
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc --cpu-used=2 --threads=4 --cq-level=21 --limit=15 --ivf -o PGO/out.ivf PGO/PGO.y4m
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc --cpu-used=6 --threads=4 --cq-level=30 --bit-depth=8 --limit=40 -o PGO/out8.webm PGO/PGO.y4m
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc --rt --cpu-used=8 --threads=4 --limit=40 -o PGO/out_rt.webm PGO/PGO.y4m
+            LLVM_PROFILE_FILE="PGO/%p.profraw" aom_build/aomenc --allintra --cpu-used=4 --threads=4 --limit=10 --ivf -o PGO/out_ai.ivf PGO/PGO.y4m
+            rm -f PGO/out.webm PGO/out.ivf PGO/out8.webm PGO/out_rt.webm PGO/out_ai.ivf
+
+            llvm-profdata merge -o PGO/default.profdata PGO/*.profraw
+
+            PROFDATA_PATH="$PWD/PGO/default.profdata"
+            run_cmake_build "${OPT_CFLAGS} -fvisibility=hidden -fvisibility-inlines-hidden -fprofile-use=${PROFDATA_PATH} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date" "${OPT_LDFLAGS} -fvisibility=hidden -fvisibility-inlines-hidden"
+          fi
+
+          NO_COLOR=1 aom_build/aomenc --version
+          NO_COLOR=1 aom_build/aomenc --version | grep -q "FFMS2.*Yes"
+          NO_COLOR=1 aom_build/aomenc --version | grep -q "WEBM.*Yes"
+          if [ "$PLATFORM" = "linux" ]; then
+            ldd aom_build/aomenc
+            if ldd aom_build/aomenc | grep -qiE "libffms2|libavcodec|libavformat|libavutil|libswscale|libdav1d|libz\.so"; then
+              echo "ERROR: Unexpected dynamic library dependency detected in aomenc!"
+              exit 1
+            fi
+          elif [ "$PLATFORM" = "macos" ]; then
+            otool -L aom_build/aomenc
+            if otool -L aom_build/aomenc | grep -qE "/opt/homebrew|/usr/local"; then
+              echo "ERROR: Non-system Homebrew/local dynamic library dependency detected in aomenc!"
+              exit 1
+            fi
+          fi
+          if [ "$MODE" = "optimized" ]; then
+            aom_build/aomenc --cpu-used=6 --limit=5 -o PGO/smoke.webm PGO/PGO.mkv
+            rm -f PGO/smoke.webm
+          fi
+
+          mkdir -p dist
+          cp aom_build/aomenc "dist/aomenc-essential-${CONFIG_NAME}"
+          chmod +x "dist/aomenc-essential-${CONFIG_NAME}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.config.name }}
+          path: dist/aomenc-essential-${{ matrix.config.name }}${{ matrix.config.ext }}
+          retention-days: 90
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Gather commit metadata and checksums
+        id: meta
+        shell: bash
+        run: |
+          set -e
+          COMMIT_DATE="$(git log -1 --format=%cs)"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          COMMIT_MSG="$(git log -1 --format=%s)"
+          TAG_NAME="build-${COMMIT_DATE}-${SHORT_SHA}"
+
+          {
+            echo "commit_date=$COMMIT_DATE"
+            echo "short_sha=$SHORT_SHA"
+            echo "tag_name=$TAG_NAME"
+            echo "commit_msg<<__EOF__"
+            printf '%s\n' "$COMMIT_MSG"
+            echo "__EOF__"
+          } >> "$GITHUB_OUTPUT"
+
+          (
+            cd dist
+            sha256sum aomenc-essential-* > ../checksums.txt
+          )
+          cat checksums.txt
+
+      - name: Create GitHub release and upload binaries
+        uses: actions/github-script@v9
+        env:
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          COMMIT_DATE: ${{ steps.meta.outputs.commit_date }}
+          COMMIT_MSG: ${{ steps.meta.outputs.commit_msg }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const tagName = process.env.TAG_NAME;
+            const commitDate = process.env.COMMIT_DATE;
+            const commitMsg = process.env.COMMIT_MSG.trim();
+            const checksums = fs.readFileSync('checksums.txt', 'utf8').trim();
+
+            const releaseName = `aomenc-essential - ${commitDate} - ${commitMsg}`;
+            const releaseBody = [
+              'Windows build: _(CI build)_',
+              '',
+              '- x86-64 (Generic, and Optimized: `x86-64-v3` + `znver2` LTO + PGO)',
+              '',
+              'Linux build: _(CI build)_',
+              '',
+              '- x86-64 (Generic, and Optimized: `x86-64-v3` + `znver2` LTO + PGO)',
+              '',
+              'macOS build: _(CI build)_',
+              '',
+              '- AArch64 / Apple Silicon (Generic, and Optimized: `apple-m3` LTO + PGO)',
+              '',
+              '#### Optimized builds are simply _faster_. If unsure, go with Generic.',
+              '',
+              'All binaries include static FFMS2 and WebM support.',
+              '',
+              '### SHA-256 Checksums',
+              '```',
+              checksums,
+              '```',
+            ].join('\n');
+
+            let release;
+            try {
+              const existing = await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag: tagName,
+              });
+              const updated = await github.rest.repos.updateRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: existing.data.id,
+                name: releaseName,
+                body: releaseBody,
+              });
+              release = updated.data;
+            } catch (err) {
+              if (err.status !== 404) throw err;
+              const created = await github.rest.repos.createRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag_name: tagName,
+                target_commitish: context.sha,
+                name: releaseName,
+                body: releaseBody,
+              });
+              release = created.data;
+            }
+
+            const files = fs.readdirSync('dist').sort();
+            for (const fname of files) {
+              const fpath = path.join('dist', fname);
+              if (!fs.statSync(fpath).isFile()) continue;
+              const prevAsset = (release.assets || []).find(a => a.name === fname);
+              if (prevAsset) {
+                console.log(`Deleting existing asset ${fname} (id: ${prevAsset.id})...`);
+                await github.rest.repos.deleteReleaseAsset({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  asset_id: prevAsset.id,
+                });
+              }
+              console.log(`Uploading ${fname}...`);
+              await github.rest.repos.uploadReleaseAsset({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                release_id: release.id,
+                name: fname,
+                headers: {
+                  'content-type': 'application/octet-stream',
+                },
+                data: fs.readFileSync(fpath),
+              });
+            }
