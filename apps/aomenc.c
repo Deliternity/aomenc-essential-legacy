@@ -296,6 +296,7 @@ static const int av1_arg_ctrl_map[] = { AOME_SET_CPUUSED,
 
 static const arg_def_t *const main_args[] = {
   &g_av1_codec_arg_defs.help,
+  &g_av1_codec_arg_defs.full_help,
   &g_av1_codec_arg_defs.version,
   &g_av1_codec_arg_defs.use_cfg,
   &g_av1_codec_arg_defs.debugmode,
@@ -526,7 +527,128 @@ static const arg_def_t *const av1_key_val_args[] = {
   NULL,
 };
 
+static const arg_def_t *const short_main_args[] = {
+  &g_av1_codec_arg_defs.help,
+  &g_av1_codec_arg_defs.full_help,
+  &g_av1_codec_arg_defs.version,
+  &g_av1_codec_arg_defs.use_cfg,
+  &g_av1_codec_arg_defs.outputfile,
+  &g_av1_codec_arg_defs.passes,
+  &g_av1_codec_arg_defs.pass_arg,
+  &g_av1_codec_arg_defs.fpf_name,
+#if CONFIG_AV1_ENCODER
+  &g_av1_codec_arg_defs.two_pass_output,
+#endif
+  &g_av1_codec_arg_defs.limit,
+  &g_av1_codec_arg_defs.skip,
+  &g_av1_codec_arg_defs.good_dl,
+  &g_av1_codec_arg_defs.rt_dl,
+  &g_av1_codec_arg_defs.ai_dl,
+  &g_av1_codec_arg_defs.progress,
+  &g_av1_codec_arg_defs.verbosearg,
+  &g_av1_codec_arg_defs.use_webm,
+  &g_av1_codec_arg_defs.use_ivf,
+  &g_av1_codec_arg_defs.use_obu,
+  NULL,
+};
+
+static const arg_def_t *const short_global_args[] = {
+  &g_av1_codec_arg_defs.usage,
+  &g_av1_codec_arg_defs.threads,
+  &g_av1_codec_arg_defs.width,
+  &g_av1_codec_arg_defs.height,
+  &g_av1_codec_arg_defs.framerate,
+  &g_av1_codec_arg_defs.bitdeptharg,
+  &g_av1_codec_arg_defs.lag_in_frames,
+  &g_av1_codec_arg_defs.monochrome,
+  NULL,
+};
+
+static const arg_def_t *const short_rc_args[] = {
+  &g_av1_codec_arg_defs.end_usage,
+  &g_av1_codec_arg_defs.target_bitrate,
+  &g_av1_codec_arg_defs.min_quantizer,
+  &g_av1_codec_arg_defs.max_quantizer,
+  &g_av1_codec_arg_defs.undershoot_pct,
+  &g_av1_codec_arg_defs.overshoot_pct,
+  &g_av1_codec_arg_defs.minsection_pct,
+  &g_av1_codec_arg_defs.maxsection_pct,
+  NULL,
+};
+
+static const arg_def_t *const short_kf_args[] = {
+  &g_av1_codec_arg_defs.kf_min_dist,
+  &g_av1_codec_arg_defs.kf_max_dist,
+  &g_av1_codec_arg_defs.kf_disabled,
+  NULL,
+};
+
+#if CONFIG_AV1_ENCODER
+static const arg_def_t *const short_av1_args[] = {
+  &g_av1_codec_arg_defs.cpu_used_av1,
+  &g_av1_codec_arg_defs.rowmtarg,
+  &g_av1_codec_arg_defs.fpmtarg,
+  &g_av1_codec_arg_defs.tile_cols,
+  &g_av1_codec_arg_defs.tile_rows,
+  &g_av1_codec_arg_defs.arnr_maxframes,
+  &g_av1_codec_arg_defs.arnr_strength,
+  &g_av1_codec_arg_defs.tune_metric,
+  &g_av1_codec_arg_defs.cq_level,
+  &g_av1_codec_arg_defs.lossless,
+  &g_av1_codec_arg_defs.enable_cdef,
+  &g_av1_codec_arg_defs.enable_restoration,
+  &g_av1_codec_arg_defs.enable_chroma_deltaq,
+  &g_av1_codec_arg_defs.enable_global_motion,
+  &g_av1_codec_arg_defs.enable_overlay,
+  &g_av1_codec_arg_defs.enable_qm,
+  &g_av1_codec_arg_defs.qm_min,
+  &g_av1_codec_arg_defs.qm_max,
+  &g_av1_codec_arg_defs.quant_b_adapt,
+  &g_av1_codec_arg_defs.frame_parallel_decoding,
+  &g_av1_codec_arg_defs.aq_mode,
+  &g_av1_codec_arg_defs.deltaq_mode,
+  &g_av1_codec_arg_defs.deltaq_strength,
+  &g_av1_codec_arg_defs.tune_content,
+  &g_av1_codec_arg_defs.input_color_primaries,
+  &g_av1_codec_arg_defs.input_transfer_characteristics,
+  &g_av1_codec_arg_defs.input_matrix_coefficients,
+  &g_av1_codec_arg_defs.input_chroma_sample_position,
+  &g_av1_codec_arg_defs.film_grain_table,
+#if CONFIG_DENOISE
+  &g_av1_codec_arg_defs.denoise_noise_level,
+  &g_av1_codec_arg_defs.denoise_block_size,
+  &g_av1_codec_arg_defs.enable_dnl_denoising,
+#endif
+  &g_av1_codec_arg_defs.enable_low_complexity_decode,
+  &g_av1_codec_arg_defs.sb_qp_sweep,
+  &g_av1_codec_arg_defs.dist_metric,
+  &g_av1_codec_arg_defs.auto_tiles,
+  &g_av1_codec_arg_defs.sharpness,
+  &g_av1_codec_arg_defs.enable_adaptive_sharpness,
+  NULL,
+};
+#endif  // CONFIG_AV1_ENCODER
+
 static const arg_def_t *const no_args[] = { NULL };
+
+static int stream_supports_ansi(FILE *fout) {
+#ifdef _WIN32
+  (void)fout;
+  return 0;
+#else
+  const char *no_color = getenv("NO_COLOR");
+  if (no_color != NULL && no_color[0] != '\0') return 0;
+  const char *term = getenv("TERM");
+  if (term != NULL && strcmp(term, "dumb") == 0) return 0;
+#if CONFIG_OS_SUPPORT && HAVE_UNISTD_H
+  const int fd = (fout == stderr) ? STDERR_FILENO : STDOUT_FILENO;
+  return isatty(fd) != 0;
+#else
+  (void)fout;
+  return 0;
+#endif
+#endif
+}
 
 static void print_build_feature(FILE *fout, const char *name, int enabled,
                                 int use_color) {
@@ -535,65 +657,80 @@ static void print_build_feature(FILE *fout, const char *name, int enabled,
           enabled ? "Yes" : "No", use_color ? "\033[0m" : "");
 }
 
-static void show_version(FILE *fout) {
+static void print_version_header(FILE *fout, int use_ansi) {
 #ifdef NDEBUG
 #define AOM_BUILD_TYPE_STRING "release"
 #else
 #define AOM_BUILD_TYPE_STRING "debug"
 #endif
-  const char *no_color = getenv("NO_COLOR");
-  int use_color = (no_color == NULL || no_color[0] == '\0');
-#ifdef _WIN32
-  use_color = 0;
-#endif
-
-  fprintf(fout, "aomenc-essential %s (%s)\n", aom_codec_version_str(),
-          AOM_BUILD_TYPE_STRING);
-  fprintf(fout, "\n* Compiler\n  %s version %s\n", AOM_COMPILER_ID,
-          AOM_COMPILER_VERSION);
-  fprintf(fout, "\n* Date Info\n  Commit Date:  %s (%s)\n",
-          AOM_GIT_COMMIT_DATE, AOM_GIT_COMMIT);
-  fprintf(fout, "\n* Features:\n");
-#if CONFIG_FFMS2
-  print_build_feature(fout, "FFMS2", 1, use_color);
-#else
-  print_build_feature(fout, "FFMS2", 0, use_color);
-#endif
-#if CONFIG_WEBM_IO
-  print_build_feature(fout, "WEBM", 1, use_color);
-#else
-  print_build_feature(fout, "WEBM", 0, use_color);
-#endif
+  const char *const style = use_ansi ? "\033[1;4m" : "";
+  const char *const reset = use_ansi ? "\033[0m" : "";
+  fprintf(fout, "%saomenc-essential %s (%s)%s\n", style,
+          aom_codec_version_str(), AOM_BUILD_TYPE_STRING, reset);
 #undef AOM_BUILD_TYPE_STRING
 }
 
-static void show_help(FILE *fout, int shorthelp) {
-  fprintf(fout, "Usage: %s <options> -o dst_filename src_filename\n",
-          exec_name);
+static void show_version(FILE *fout) {
+  const int use_ansi = stream_supports_ansi(fout);
+  const char *const style = use_ansi ? "\033[1;4m" : "";
+  const char *const reset = use_ansi ? "\033[0m" : "";
+
+  print_version_header(fout, use_ansi);
+  fprintf(fout, "\n* %sCompiler%s\n  %s version %s\n", style, reset,
+          AOM_COMPILER_ID, AOM_COMPILER_VERSION);
+  fprintf(fout, "\n* %sDate Info%s\n  Commit Date:  %s (%s)\n", style, reset,
+          AOM_GIT_COMMIT_DATE, AOM_GIT_COMMIT);
+  fprintf(fout, "\n* %sFeatures:%s\n", style, reset);
+#if CONFIG_FFMS2
+  print_build_feature(fout, "FFMS2", 1, use_ansi);
+#else
+  print_build_feature(fout, "FFMS2", 0, use_ansi);
+#endif
+#if CONFIG_WEBM_IO
+  print_build_feature(fout, "WEBM", 1, use_ansi);
+#else
+  print_build_feature(fout, "WEBM", 0, use_ansi);
+#endif
+}
+
+static void show_help(FILE *fout, int shorthelp, int fullhelp) {
+  const int use_ansi = stream_supports_ansi(fout);
+  const char *const style = use_ansi ? "\033[1;4m" : "";
+  const char *const reset = use_ansi ? "\033[0m" : "";
+
+  if (!shorthelp) print_version_header(fout, use_ansi);
+  fprintf(fout, "%sUsage:%s %s <options> -o dst_filename src_filename\n",
+          style, reset, exec_name);
 
   if (shorthelp) {
     fprintf(fout, "Use --help to see the full list of options.\n");
     return;
   }
 
-  fprintf(fout, "\nOptions:\n");
-  arg_show_usage(fout, main_args);
-  fprintf(fout, "\nEncoder Global Options:\n");
-  arg_show_usage(fout, global_args);
-  fprintf(fout, "\nRate Control Options:\n");
-  arg_show_usage(fout, rc_args);
-  fprintf(fout, "\nKeyframe Placement Options:\n");
-  arg_show_usage(fout, kf_args);
+  fprintf(fout, "\n%sOptions:%s\n", style, reset);
+  arg_show_usage(fout, fullhelp ? main_args : short_main_args);
+  fprintf(fout, "\n%sEncoder Global Options:%s\n", style, reset);
+  arg_show_usage(fout, fullhelp ? global_args : short_global_args);
+  fprintf(fout, "\n%sRate Control Options:%s\n", style, reset);
+  arg_show_usage(fout, fullhelp ? rc_args : short_rc_args);
+  fprintf(fout, "\n%sKeyframe Placement Options:%s\n", style, reset);
+  arg_show_usage(fout, fullhelp ? kf_args : short_kf_args);
 #if CONFIG_AV1_ENCODER
-  fprintf(fout, "\nAV1 Specific Options:\n");
-  arg_show_usage(fout, av1_ctrl_args);
-  arg_show_usage(fout, av1_key_val_args);
+  fprintf(fout, "\n%sAV1 Specific Options:%s\n", style, reset);
+  if (fullhelp) {
+    arg_show_usage(fout, av1_ctrl_args);
+    arg_show_usage(fout, av1_key_val_args);
+  } else {
+    arg_show_usage(fout, short_av1_args);
+  }
 #endif
+  if (!fullhelp) return;
+
+  fprintf(fout, "\n%sStream timebase (--timebase):%s\n", style, reset);
   fprintf(fout,
-          "\nStream timebase (--timebase):\n"
           "  The desired precision of timestamps in the output, expressed\n"
           "  in fractional seconds. Default is 1/1000.\n");
-  fprintf(fout, "\nIncluded encoders:\n\n");
+  fprintf(fout, "\n%sIncluded encoders:%s\n\n", style, reset);
 
   const int num_encoder = get_aom_encoder_count();
   for (int i = 0; i < num_encoder; ++i) {
@@ -607,7 +744,7 @@ static void show_help(FILE *fout, int shorthelp) {
 }
 
 void usage_exit(void) {
-  show_help(stderr, 1);
+  show_help(stderr, 1, 0);
   exit(EXIT_FAILURE);
 }
 
@@ -756,7 +893,10 @@ static void parse_global_config(struct AvxEncoderConfig *global, char ***argv) {
         cfg_included = 1;
       }
     } else if (arg_match(&arg, &g_av1_codec_arg_defs.help, argi)) {
-      show_help(stdout, 0);
+      show_help(stdout, 0, 0);
+      exit(EXIT_SUCCESS);
+    } else if (arg_match(&arg, &g_av1_codec_arg_defs.full_help, argi)) {
+      show_help(stdout, 0, 1);
       exit(EXIT_SUCCESS);
     } else if (arg_match(&arg, &g_av1_codec_arg_defs.version, argi)) {
       show_version(stdout);

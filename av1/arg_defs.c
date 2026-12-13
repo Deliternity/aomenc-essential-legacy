@@ -147,6 +147,7 @@ static const struct arg_enum_list color_primaries_enum[] = {
 
 const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .help = ARG_DEF(NULL, "help", 0, "Show usage options and exit"),
+  .full_help = ARG_DEF(NULL, "full-help", 0, "Show all usage options and exit"),
   .version = ARG_DEF(NULL, "version", 0, "Show version information and exit"),
   .debugmode =
       ARG_DEF("D", "debug", 0, "Debug mode (makes output deterministic)"),
@@ -157,12 +158,12 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .use_i422 = ARG_DEF(NULL, "i422", 0, "Input file is I422"),
   .use_i444 = ARG_DEF(NULL, "i444", 0, "Input file is I444"),
   .codecarg = ARG_DEF(NULL, "codec", 1, "Codec to use"),
-  .passes = ARG_DEF("p", "passes", 1, "Number of passes (1/2/3)"),
+  .passes = ARG_DEF("p", "passes", 1, "Number of passes (1/2/3), default is 1"),
   .pass_arg = ARG_DEF(NULL, "pass", 1, "Pass to execute (1/2/3)"),
   .fpf_name = ARG_DEF(NULL, "fpf", 1, "First pass statistics file name"),
   .limit = ARG_DEF(NULL, "limit", 1, "Stop encoding after n input frames"),
   .skip = ARG_DEF(NULL, "skip", 1, "Skip the first n input frames"),
-  .good_dl = ARG_DEF(NULL, "good", 0, "Use Good Quality Deadline"),
+  .good_dl = ARG_DEF(NULL, "good", 0, "Use Good Quality Deadline (default)"),
   .rt_dl = ARG_DEF(NULL, "rt", 0, "Use Realtime Quality Deadline"),
   .ai_dl = ARG_DEF(NULL, "allintra", 0, "Use all intra mode"),
   .quietarg = ARG_DEF("q", "quiet", 0, "Do not print encode progress"),
@@ -194,8 +195,10 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .disable_warning_prompt =
       ARG_DEF("y", "disable-warning-prompt", 0,
               "Display warnings, but do not prompt user to continue"),
-  .bitdeptharg =
-      ARG_DEF_ENUM("b", "bit-depth", 1, "Bit depth for codec", bitdepth_enum),
+  .bitdeptharg = ARG_DEF_ENUM(
+      "b", "bit-depth", 1,
+      "Bit depth for codec, default is 10 (8 in all intra mode)",
+      bitdepth_enum),
   .inbitdeptharg =
       ARG_DEF(NULL, "input-bit-depth", 1, "Actual bit depth of input source"),
 
@@ -204,10 +207,14 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .input_chroma_subsampling_y = ARG_DEF(NULL, "input-chroma-subsampling-y", 1,
                                         "Chroma subsampling y value"),
 
-  .usage = ARG_DEF("u", "usage", 1,
-                   "Usage profile number to use (0: good, 1: rt, 2: allintra)"),
-  .threads = ARG_DEF("t", "threads", 1, "Max number of threads to use"),
-  .profile = ARG_DEF(NULL, "profile", 1, "Bitstream profile number to use"),
+  .usage =
+      ARG_DEF("u", "usage", 1,
+              "Usage profile number to use (0: good (default), 1: rt, "
+              "2: allintra)"),
+  .threads =
+      ARG_DEF("t", "threads", 1, "Max number of threads to use, default is 2"),
+  .profile = ARG_DEF(NULL, "profile", 1,
+                     "Bitstream profile number to use, default is 0"),
   .width = ARG_DEF("w", "width", 1, "Frame width"),
   .height = ARG_DEF("h", "height", 1, "Frame height"),
   .forced_max_frame_width = ARG_DEF(NULL, "forced_max_frame_width", 1,
@@ -218,12 +225,17 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .stereo_mode = ARG_DEF_ENUM(NULL, "stereo-mode", 1, "Stereo 3D video format",
                               stereo_mode_enum),
 #endif
-  .timebase = ARG_DEF(NULL, "timebase", 1,
-                      "Output timestamp precision (fractional seconds)"),
-  .global_error_resilient = ARG_DEF(NULL, "global-error-resilient", 1,
-                                    "Enable global error resiliency features"),
-  .lag_in_frames =
-      ARG_DEF(NULL, "lag-in-frames", 1, "Max number of frames to lag"),
+  .timebase = ARG_DEF(
+      NULL, "timebase", 1,
+      "Output timestamp precision (fractional seconds), default is 1/1000"),
+  .global_error_resilient =
+      ARG_DEF(NULL, "global-error-resilient", 1,
+              "Enable global error resiliency features "
+              "(0: false (default), 1: true)"),
+  .lag_in_frames = ARG_DEF(
+      NULL, "lag-in-frames", 1,
+      "Max number of frames to lag, default is 35 (0 in realtime and all "
+      "intra modes)"),
   .large_scale_tile = ARG_DEF(
       NULL, "large-scale-tile", 1,
       "Large scale tile coding (0: off (default), 1: on (ivf output only))"),
@@ -234,7 +246,8 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .use_16bit_internal =
       ARG_DEF(NULL, "use-16bit-internal", 0, "Force use of 16-bit pipeline"),
   .dropframe_thresh =
-      ARG_DEF(NULL, "drop-frame", 1, "Temporal resampling threshold (buf %)"),
+      ARG_DEF(NULL, "drop-frame", 1,
+              "Temporal resampling threshold (buf %), default is 0"),
   .resize_mode = ARG_DEF(
       NULL, "resize-mode", 1,
       "Frame resize mode (0: off (default), 1: fixed, 2: random, 3: dynamic)"),
@@ -251,43 +264,64 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .superres_kf_denominator =
       ARG_DEF(NULL, "superres-kf-denominator", 1,
               "Frame super-resolution keyframe denominator"),
-  .superres_qthresh = ARG_DEF(NULL, "superres-qthresh", 1,
-                              "Frame super-resolution qindex threshold"),
-  .superres_kf_qthresh =
-      ARG_DEF(NULL, "superres-kf-qthresh", 1,
-              "Frame super-resolution keyframe qindex threshold"),
-  .end_usage =
-      ARG_DEF_ENUM(NULL, "end-usage", 1, "Rate control mode", end_usage_enum),
-  .target_bitrate = ARG_DEF(NULL, "target-bitrate", 1, "Bitrate (kbps)"),
-  .min_quantizer = ARG_DEF(NULL, "min-q", 1, "Minimum (best) quantizer"),
-  .max_quantizer = ARG_DEF(NULL, "max-q", 1, "Maximum (worst) quantizer"),
-  .undershoot_pct = ARG_DEF(NULL, "undershoot-pct", 1,
-                            "Datarate undershoot (min) target (%)"),
-  .overshoot_pct =
-      ARG_DEF(NULL, "overshoot-pct", 1, "Datarate overshoot (max) target (%)"),
-  .buf_sz = ARG_DEF(NULL, "buf-sz", 1, "Client buffer size (ms)"),
-  .buf_initial_sz =
-      ARG_DEF(NULL, "buf-initial-sz", 1, "Client initial buffer size (ms)"),
-  .buf_optimal_sz =
-      ARG_DEF(NULL, "buf-optimal-sz", 1, "Client optimal buffer size (ms)"),
-  .bias_pct = ARG_DEF(NULL, "bias-pct", 1, "CBR/VBR bias (0=CBR, 100=VBR)"),
-  .minsection_pct =
-      ARG_DEF(NULL, "minsection-pct", 1, "GOP min bitrate (% of target)"),
-  .maxsection_pct =
-      ARG_DEF(NULL, "maxsection-pct", 1, "GOP max bitrate (% of target)"),
+  .superres_qthresh = ARG_DEF(
+      NULL, "superres-qthresh", 1,
+      "Frame super-resolution qindex threshold, default is 63"),
+  .superres_kf_qthresh = ARG_DEF(
+      NULL, "superres-kf-qthresh", 1,
+      "Frame super-resolution keyframe qindex threshold, default is 32"),
+  .end_usage = ARG_DEF_ENUM(NULL, "end-usage", 1,
+                            "Rate control mode, default is q", end_usage_enum),
+  .target_bitrate =
+      ARG_DEF(NULL, "target-bitrate", 1, "Bitrate (kbps), default is 256"),
+  .min_quantizer =
+      ARG_DEF(NULL, "min-q", 1, "Minimum (best) quantizer, default is 0"),
+  .max_quantizer =
+      ARG_DEF(NULL, "max-q", 1, "Maximum (worst) quantizer, default is 63"),
+  .undershoot_pct = ARG_DEF(
+      NULL, "undershoot-pct", 1,
+      "Datarate undershoot (min) target (%), default is 25 (50 in realtime "
+      "mode)"),
+  .overshoot_pct = ARG_DEF(
+      NULL, "overshoot-pct", 1,
+      "Datarate overshoot (max) target (%), default is 25 (50 in realtime "
+      "mode)"),
+  .buf_sz = ARG_DEF(NULL, "buf-sz", 1,
+                    "Client buffer size (ms), default is 6000 (1000 in "
+                    "realtime mode)"),
+  .buf_initial_sz = ARG_DEF(NULL, "buf-initial-sz", 1,
+                            "Client initial buffer size (ms), default is 4000 "
+                            "(600 in realtime mode)"),
+  .buf_optimal_sz = ARG_DEF(NULL, "buf-optimal-sz", 1,
+                            "Client optimal buffer size (ms), default is 5000 "
+                            "(600 in realtime mode)"),
+  .bias_pct = ARG_DEF(NULL, "bias-pct", 1,
+                      "CBR/VBR bias (0=CBR, 100=VBR), default is 50"),
+  .minsection_pct = ARG_DEF(NULL, "minsection-pct", 1,
+                            "GOP min bitrate (% of target), default is 0"),
+  .maxsection_pct = ARG_DEF(NULL, "maxsection-pct", 1,
+                            "GOP max bitrate (% of target), default is 2000"),
   .fwd_kf_enabled =
-      ARG_DEF(NULL, "enable-fwd-kf", 1, "Enable forward reference keyframes"),
-  .kf_min_dist =
-      ARG_DEF(NULL, "kf-min-dist", 1, "Minimum keyframe interval (frames)"),
-  .kf_max_dist =
-      ARG_DEF(NULL, "kf-max-dist", 1, "Maximum keyframe interval (frames)"),
+      ARG_DEF(NULL, "enable-fwd-kf", 1,
+              "Enable forward reference keyframes "
+              "(0: false (default), 1: true)"),
+  .kf_min_dist = ARG_DEF(
+      NULL, "kf-min-dist", 1,
+      "Minimum keyframe interval (frames), default is 33 (0 in all intra "
+      "mode)"),
+  .kf_max_dist = ARG_DEF(
+      NULL, "kf-max-dist", 1,
+      "Maximum keyframe interval (frames), default is 225 (0 in all intra "
+      "mode)"),
   .kf_disabled = ARG_DEF(NULL, "disable-kf", 0, "Disable keyframe placement"),
-  .sframe_dist = ARG_DEF(NULL, "sframe-dist", 1, "S-Frame interval (frames)"),
-  .sframe_mode =
-      ARG_DEF(NULL, "sframe-mode", 1, "S-Frame insertion mode (1..2)"),
-  .save_as_annexb = ARG_DEF(NULL, "annexb", 1, "Save as Annex-B"),
+  .sframe_dist = ARG_DEF(NULL, "sframe-dist", 1,
+                         "S-Frame interval (frames), default is 0"),
+  .sframe_mode = ARG_DEF(NULL, "sframe-mode", 1,
+                         "S-Frame insertion mode (1..2), default is 1"),
+  .save_as_annexb = ARG_DEF(NULL, "annexb", 1,
+                            "Save as Annex-B (0: false (default), 1: true)"),
   .noise_sens = ARG_DEF(NULL, "noise-sensitivity", 1,
-                        "Noise sensitivity (frames to blur)"),
+                        "Noise sensitivity (frames to blur), default is 0"),
   .sharpness =
       ARG_DEF(NULL, "sharpness", 1,
               "Bias towards block sharpness in rate-distortion optimization of "
@@ -296,27 +330,31 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .enable_adaptive_sharpness =
       ARG_DEF(NULL, "enable-adaptive-sharpness", 1,
               "Enable adaptive sharpness (0: disabled (default), 1: enabled)"),
-  .static_thresh =
-      ARG_DEF(NULL, "static-thresh", 1, "Motion detection threshold"),
-  .auto_altref =
-      ARG_DEF(NULL, "auto-alt-ref", 1, "Enable automatic alt reference frames"),
-  .arnr_maxframes =
-      ARG_DEF(NULL, "arnr-maxframes", 1, "AltRef max frames (0..15)"),
-  .arnr_strength =
-      ARG_DEF(NULL, "arnr-strength", 1, "AltRef filter strength (0..6)"),
-  .tune_metric = ARG_DEF_ENUM(NULL, "tune", 1, "Distortion metric tuned with",
-                              tuning_enum),
+  .static_thresh = ARG_DEF(NULL, "static-thresh", 1,
+                           "Motion detection threshold, default is 0"),
+  .auto_altref = ARG_DEF(
+      NULL, "auto-alt-ref", 1,
+      "Enable automatic alt reference frames (0: off, 1: on (default))"),
+  .arnr_maxframes = ARG_DEF(NULL, "arnr-maxframes", 1,
+                            "AltRef max frames (0..15), default is 7"),
+  .arnr_strength = ARG_DEF(NULL, "arnr-strength", 1,
+                           "AltRef filter strength (0..6), default is 2"),
+  .tune_metric = ARG_DEF_ENUM(
+      NULL, "tune", 1, "Distortion metric tuned with, default is psnr",
+      tuning_enum),
   .dist_metric = ARG_DEF_ENUM(
       NULL, "dist-metric", 1,
-      "Distortion metric to use for in-block optimization", dist_metric_enum),
-  .cq_level =
-      ARG_DEF(NULL, "cq-level", 1, "Constant/Constrained Quality level"),
+      "Distortion metric to use for in-block optimization, default is psnr",
+      dist_metric_enum),
+  .cq_level = ARG_DEF(NULL, "cq-level", 1,
+                      "Constant/Constrained Quality level, default is 21"),
   .max_intra_rate_pct =
-      ARG_DEF(NULL, "max-intra-rate", 1, "Max I-frame bitrate (pct)"),
+      ARG_DEF(NULL, "max-intra-rate", 1,
+              "Max I-frame bitrate (pct), default is 0"),
 #if CONFIG_AV1_ENCODER
   .cpu_used_av1 = ARG_DEF(NULL, "cpu-used", 1,
                           "Speed setting (0..6 in good mode, 5..12 in realtime "
-                          "mode, 0..9 in all intra mode)"),
+                          "mode, 0..9 in all intra mode), default is 4"),
   .rowmtarg =
       ARG_DEF(NULL, "row-mt", 1,
               "Enable row based multi-threading (0: off, 1: on (default))"),
@@ -324,19 +362,21 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
       NULL, "fp-mt", 1,
       "Enable frame parallel multi-threading (0: off (default), 1: on)"),
   .tile_cols =
-      ARG_DEF(NULL, "tile-columns", 1, "Number of tile columns to use, log2"),
-  .tile_rows =
-      ARG_DEF(NULL, "tile-rows", 1, "Number of tile rows to use, log2"),
+      ARG_DEF(NULL, "tile-columns", 1,
+              "Number of tile columns to use, log2, default is 0"),
+  .tile_rows = ARG_DEF(NULL, "tile-rows", 1,
+                       "Number of tile rows to use, log2, default is 0"),
   .auto_tiles = ARG_DEF(NULL, "auto-tiles", 1,
                         "Enable auto tiles (0: false (default), 1: true)"),
   .enable_tpl_model = ARG_DEF(NULL, "enable-tpl-model", 1,
                               "RDO based on frame temporal dependency "
-                              "(0: off, 1: backward source based); "
+                              "(0: off, 1: backward source based (default)); "
                               "required for --deltaq-mode=1"),
   .enable_keyframe_filtering = ARG_DEF(
       NULL, "enable-keyframe-filtering", 1,
       "Apply temporal filtering on key frame "
-      "(0: no filter, 1: filter without overlay (default), "
+      "(0: no filter (default in all intra mode), "
+      "1: filter without overlay (default in good quality and realtime modes), "
       "2: filter with overlay - experimental, may break random access in "
       "players)"),
   .tile_width = ARG_DEF(NULL, "tile-width", 1, "Tile widths (comma separated)"),
@@ -346,8 +386,9 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
                       "Lossless mode (0: false (default), 1: true)"),
   .enable_cdef = ARG_DEF(
       NULL, "enable-cdef", 1,
-      "Enable the constrained directional enhancement filter (0: false, "
-      "1: true (default), 2: disable for non-reference frames, 3: enable "
+      "Enable the constrained directional enhancement filter (0: false "
+      "(default in all intra mode), 1: true (default in good quality and "
+      "realtime modes), 2: disable for non-reference frames, 3: enable "
       "adaptively based on frame qindex)"),
   .enable_restoration = ARG_DEF(NULL, "enable-restoration", 1,
                                 "Enable the loop restoration filter (0: false "
@@ -365,13 +406,13 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .min_partition_size =
       ARG_DEF(NULL, "min-partition-size", 1,
               "Set min partition size "
-              "(4:4x4, 8:8x8, 16:16x16, 32:32x32, 64:64x64, 128:128x128); "
-              "with 4k+ resolutions or higher speed settings, min "
-              "partition size will have a minimum of 8"),
-  .max_partition_size =
-      ARG_DEF(NULL, "max-partition-size", 1,
-              "Set max partition size "
-              "(4:4x4, 8:8x8, 16:16x16, 32:32x32, 64:64x64, 128:128x128)"),
+              "(4:4x4 (default), 8:8x8, 16:16x16, 32:32x32, 64:64x64, "
+              "128:128x128); with 4k+ resolutions or higher speed settings, "
+              "min partition size will have a minimum of 8"),
+  .max_partition_size = ARG_DEF(
+      NULL, "max-partition-size", 1,
+      "Set max partition size "
+      "(4:4x4, 8:8x8, 16:16x16, 32:32x32, 64:64x64, 128:128x128 (default))"),
   .enable_dual_filter = ARG_DEF(NULL, "enable-dual-filter", 1,
                                 "Enable dual filter "
                                 "(0: false, 1: true (default))"),
@@ -420,9 +461,10 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .enable_interintra_wedge = ARG_DEF(NULL, "enable-interintra-wedge", 1,
                                      "Enable interintra wedge compound "
                                      "(0: false, 1: true (default))"),
-  .enable_global_motion = ARG_DEF(NULL, "enable-global-motion", 1,
-                                  "Enable global motion "
-                                  "(0: false, 1: true (default))"),
+  .enable_global_motion = ARG_DEF(
+      NULL, "enable-global-motion", 1,
+      "Enable global motion (0: false (default in realtime mode), "
+      "1: true (default in non-realtime mode))"),
   .enable_warped_motion = ARG_DEF(NULL, "enable-warped-motion", 1,
                                   "Enable local warped motion "
                                   "(0: false, 1: true (default))"),
@@ -478,28 +520,38 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .qm_max = ARG_DEF(NULL, "qm-max", 1,
                     "Max quant matrix flatness (0..15), default is 9 (10 for "
                     "all intra mode)"),
-  .reduced_tx_type_set = ARG_DEF(NULL, "reduced-tx-type-set", 1,
-                                 "Use reduced set of transform types"),
+  .reduced_tx_type_set = ARG_DEF(
+      NULL, "reduced-tx-type-set", 1,
+      "Use reduced set of transform types (0: false (default), 1: true)"),
   .use_intra_dct_only =
-      ARG_DEF(NULL, "use-intra-dct-only", 1, "Use DCT only for INTRA modes"),
+      ARG_DEF(NULL, "use-intra-dct-only", 1,
+              "Use DCT only for INTRA modes (0: false (default), 1: true)"),
   .use_inter_dct_only =
-      ARG_DEF(NULL, "use-inter-dct-only", 1, "Use DCT only for INTER modes"),
+      ARG_DEF(NULL, "use-inter-dct-only", 1,
+              "Use DCT only for INTER modes (0: false (default), 1: true)"),
   .use_intra_default_tx_only =
       ARG_DEF(NULL, "use-intra-default-tx-only", 1,
-              "Use Default-transform only for INTRA modes"),
-  .quant_b_adapt = ARG_DEF(NULL, "quant-b-adapt", 1, "Use adaptive quantize_b"),
-  .coeff_cost_upd_freq = ARG_DEF(NULL, "coeff-cost-upd-freq", 1,
-                                 "Update freq for coeff costs. "
-                                 "0: SB, 1: SB Row per Tile, 2: Tile, 3: Off"),
-  .mode_cost_upd_freq = ARG_DEF(NULL, "mode-cost-upd-freq", 1,
-                                "Update freq for mode costs. "
-                                "0: SB, 1: SB Row per Tile, 2: Tile, 3: Off"),
+              "Use Default-transform only for INTRA modes "
+              "(0: false (default), 1: true)"),
+  .quant_b_adapt = ARG_DEF(
+      NULL, "quant-b-adapt", 1,
+      "Use adaptive quantize_b (0: false (default), 1: true)"),
+  .coeff_cost_upd_freq =
+      ARG_DEF(NULL, "coeff-cost-upd-freq", 1,
+              "Update freq for coeff costs. "
+              "0: SB (default), 1: SB Row per Tile, 2: Tile, 3: Off"),
+  .mode_cost_upd_freq =
+      ARG_DEF(NULL, "mode-cost-upd-freq", 1,
+              "Update freq for mode costs. "
+              "0: SB (default), 1: SB Row per Tile, 2: Tile, 3: Off"),
   .mv_cost_upd_freq = ARG_DEF(NULL, "mv-cost-upd-freq", 1,
                               "Update freq for mv costs. "
-                              "0: SB, 1: SB Row per Tile, 2: Tile, 3: Off"),
-  .dv_cost_upd_freq = ARG_DEF(NULL, "dv-cost-upd-freq", 1,
-                              "Update freq for dv costs. "
-                              "0: SB, 1: SB Row per Tile, 2: Tile, 3: Off"),
+                              "0: SB (default), 1: SB Row per Tile, 2: Tile, "
+                              "3: Off (default in all intra mode)"),
+  .dv_cost_upd_freq =
+      ARG_DEF(NULL, "dv-cost-upd-freq", 1,
+              "Update freq for dv costs. "
+              "0: SB (default), 1: SB Row per Tile, 2: Tile, 3: Off"),
   .num_tg = ARG_DEF(NULL, "num-tile-groups", 1,
                     "Maximum number of tile groups, default is 1"),
   .mtu_size =
@@ -509,7 +561,7 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .timing_info = ARG_DEF_ENUM(
       NULL, "timing-info", 1,
       "Signal timing info in the bitstream (model only works for no "
-      "hidden frames, no super-res yet):",
+      "hidden frames, no super-res yet), default is unspecified:",
       timing_info_enum),
 #if CONFIG_TUNE_VMAF
   .vmaf_model_path =
@@ -536,7 +588,7 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
 #if CONFIG_DENOISE
   .denoise_noise_level =
       ARG_DEF(NULL, "denoise-noise-level", 1,
-              "Amount of noise (from 0 = don't denoise, to 50)"),
+              "Amount of noise (from 0 = don't denoise (default), to 50)"),
   .denoise_block_size = ARG_DEF(NULL, "denoise-block-size", 1,
                                 "Denoise block size (default = 32)"),
   .enable_dnl_denoising = ARG_DEF(NULL, "enable-dnl-denoising", 1,
@@ -565,17 +617,18 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
               "rating based visual quality optimization, 5: HDR video, 6: "
               "Variance Boost); --deltaq-mode=1 requires --enable-tpl-model=1"),
   .deltaq_strength = ARG_DEF(NULL, "deltaq-strength", 1,
-                             "Deltaq strength for"
-                             " --deltaq-mode=4 and --deltaq-mode=6 (%)"),
+                             "Deltaq strength for --deltaq-mode=4 and "
+                             "--deltaq-mode=6 (%), default is 100"),
   .deltalf_mode = ARG_DEF(NULL, "delta-lf-mode", 1,
                           "Enable delta-lf-mode (0: off (default), 1: on)"),
   .frame_periodic_boost =
       ARG_DEF(NULL, "frame-boost", 1,
               "Enable frame periodic boost (0: off (default), 1: on)"),
-  .gf_cbr_boost_pct = ARG_DEF(NULL, "gf-cbr-boost", 1,
-                              "Boost for Golden Frame in CBR mode (pct)"),
-  .max_inter_rate_pct =
-      ARG_DEF(NULL, "max-inter-rate", 1, "Max P-frame bitrate (pct)"),
+  .gf_cbr_boost_pct =
+      ARG_DEF(NULL, "gf-cbr-boost", 1,
+              "Boost for Golden Frame in CBR mode (pct), default is 0"),
+  .max_inter_rate_pct = ARG_DEF(NULL, "max-inter-rate", 1,
+                                "Max P-frame bitrate (pct), default is 0"),
   .min_gf_interval = ARG_DEF(
       NULL, "min-gf-interval", 1,
       "Min gf/arf frame interval (default 0, indicating in-built behavior)"),
@@ -611,23 +664,28 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
 
   .input_color_primaries = ARG_DEF_ENUM(
       NULL, "color-primaries", 1,
-      "Color primaries (CICP) of input content:", color_primaries_enum),
+      "Color primaries (CICP) of input content, default is unspecified:",
+      color_primaries_enum),
 
-  .input_transfer_characteristics =
-      ARG_DEF_ENUM(NULL, "transfer-characteristics", 1,
-                   "Transfer characteristics (CICP) of input content:",
-                   transfer_characteristics_enum),
+  .input_transfer_characteristics = ARG_DEF_ENUM(
+      NULL, "transfer-characteristics", 1,
+      "Transfer characteristics (CICP) of input content, default is "
+      "unspecified:",
+      transfer_characteristics_enum),
 
   .input_matrix_coefficients = ARG_DEF_ENUM(
       NULL, "matrix-coefficients", 1,
-      "Matrix coefficients (CICP) of input content:", matrix_coefficients_enum),
+      "Matrix coefficients (CICP) of input content, default is unspecified:",
+      matrix_coefficients_enum),
 
-  .input_chroma_sample_position =
-      ARG_DEF_ENUM(NULL, "chroma-sample-position", 1,
-                   "The chroma sample position when chroma 4:2:0 is signaled:",
-                   chroma_sample_position_enum),
+  .input_chroma_sample_position = ARG_DEF_ENUM(
+      NULL, "chroma-sample-position", 1,
+      "The chroma sample position when chroma 4:2:0 is signaled, default is "
+      "unknown:",
+      chroma_sample_position_enum),
 
-  .tune_content = ARG_DEF_ENUM(NULL, "tune-content", 1, "Tune content type",
+  .tune_content = ARG_DEF_ENUM(NULL, "tune-content", 1,
+                               "Tune content type, default is default",
                                tune_content_enum),
 
   .cdf_update_mode =
@@ -636,7 +694,8 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
               "(0: no CDF update, 1: update CDF on all frames (default), "
               "2: selectively update CDF on some frames)"),
 
-  .superblock_size = ARG_DEF_ENUM(NULL, "sb-size", 1, "Superblock size to use",
+  .superblock_size = ARG_DEF_ENUM(NULL, "sb-size", 1,
+                                  "Superblock size to use, default is dynamic",
                                   superblock_size_enum),
 
   .set_tier_mask =
@@ -686,7 +745,8 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .auto_intra_tools_off =
       ARG_DEF(NULL, "auto-intra-tools-off", 1,
               "Automatically turn off several intra coding tools for all intra "
-              "mode; only in effect if --deltaq-mode=3"),
+              "mode; only in effect if --deltaq-mode=3 (0: off (default), "
+              "1: on)"),
 
   .two_pass_input =
       ARG_DEF(NULL, "two-pass-input", 1,
@@ -703,7 +763,7 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .strict_level_conformance =
       ARG_DEF(NULL, "strict-level-conformance", 1,
               "When set to 1, exit the encoder when it fails to encode "
-              "to a given target level"),
+              "to a given target level (0: off (default), 1: on)"),
   .kf_max_pyr_height = ARG_DEF(
       NULL, "kf-max-pyr-height", 1,
       "Maximum height of pyramid structure used for the GOP starting with a "
@@ -713,7 +773,7 @@ const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .sb_qp_sweep =
       ARG_DEF(NULL, "sb-qp-sweep", 1,
               "When set to 1, enable the superblock level qp sweep for a "
-              "given lambda to minimize the rdcost."),
+              "given lambda to minimize the rdcost (0: off (default), 1: on)."),
   .enable_low_complexity_decode = ARG_DEF(
       NULL, "enable-low-complexity-decode", 1,
       "Enable low complexity decode (0: false (default), 1: true). This "
