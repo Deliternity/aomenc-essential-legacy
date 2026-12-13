@@ -23,6 +23,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if CONFIG_OS_SUPPORT
+#if HAVE_UNISTD_H
+#include <unistd.h>  // NOLINT
+#elif !defined(STDERR_FILENO)
+#define STDERR_FILENO 2
+#endif
+#endif
+
 #if CONFIG_AV1_DECODER
 #include "aom/aom_decoder.h"
 #include "aom/aomdx.h"
@@ -681,6 +689,11 @@ static void parse_global_config(struct AvxEncoderConfig *global, char ***argv) {
   global->csp = AOM_CSP_UNKNOWN;
   global->show_psnr = 0;
   global->progress = 2;
+#if CONFIG_OS_SUPPORT
+  if (!isatty(STDERR_FILENO)) {
+    global->progress = 1;
+  }
+#endif
   global->use_color = 1;
   {
     const char *no_color = getenv("NO_COLOR");
