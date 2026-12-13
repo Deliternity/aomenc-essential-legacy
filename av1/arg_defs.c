@@ -147,6 +147,7 @@ static const struct arg_enum_list color_primaries_enum[] = {
 
 const av1_codec_arg_definitions_t g_av1_codec_arg_defs = {
   .help = ARG_DEF(NULL, "help", 0, "Show usage options and exit"),
+  .version = ARG_DEF(NULL, "version", 0, "Show version information and exit"),
   .debugmode =
       ARG_DEF("D", "debug", 0, "Debug mode (makes output deterministic)"),
   .outputfile = ARG_DEF("o", "output", 1, "Output filename"),

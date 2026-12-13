@@ -17,8 +17,16 @@ use Getopt::Long;
 my $git_desc = '';
 my $version_data;
 my $version_filename;
+my $compiler_id = 'unknown';
+my $compiler_version = 'unknown';
+my $git_commit = 'unknown';
+my $git_commit_date = 'unknown';
 GetOptions('version_data=s' => \$version_data,
-           'version_filename=s' => \$version_filename) or
+           'version_filename=s' => \$version_filename,
+           'compiler_id=s' => \$compiler_id,
+           'compiler_version=s' => \$compiler_version,
+           'git_commit=s' => \$git_commit,
+           'git_commit_date=s' => \$git_commit_date) or
   die("Invalid arg(s): $!");
 
 if (!defined $version_data || length($version_data) == 0 ||
@@ -98,6 +106,10 @@ $lic_block
   $version_packed
 #define VERSION_STRING_NOSP \"$git_desc\"
 #define VERSION_STRING \" $git_desc\"
+#define AOM_COMPILER_ID \"$compiler_id\"
+#define AOM_COMPILER_VERSION \"$compiler_version\"
+#define AOM_GIT_COMMIT \"$git_commit\"
+#define AOM_GIT_COMMIT_DATE \"$git_commit_date\"
 #endif  // AOM_VERSION_H_
 EOF
 } else {
@@ -113,6 +125,10 @@ $lic_block
   $version_packed
 #define VERSION_STRING_NOSP \"v$version_string\"
 #define VERSION_STRING \" v$version_string\"
+#define AOM_COMPILER_ID \"$compiler_id\"
+#define AOM_COMPILER_VERSION \"$compiler_version\"
+#define AOM_GIT_COMMIT \"$git_commit\"
+#define AOM_GIT_COMMIT_DATE \"$git_commit_date\"
 #endif  // AOM_VERSION_H_
 EOF
 }

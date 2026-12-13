@@ -21,6 +21,17 @@ endforeach()
 
 include("${AOM_ROOT}/cmake/util.cmake")
 
+set(compiler_id "${COMPILER_ID}")
+if("${compiler_id}" STREQUAL "")
+  set(compiler_id "unknown")
+endif()
+set(compiler_version "${COMPILER_VERSION}")
+if("${compiler_version}" STREQUAL "")
+  set(compiler_version "unknown")
+endif()
+set(git_commit "unknown")
+set(git_commit_date "unknown")
+
 # Generate the version string for this run.
 unset(aom_version)
 if(EXISTS "${GIT_EXECUTABLE}")
@@ -42,6 +53,26 @@ if(EXISTS "${GIT_EXECUTABLE}")
   else()
     set(aom_version "")
   endif()
+
+  execute_process(COMMAND ${GIT_EXECUTABLE} -C "${AOM_ROOT}" rev-parse --short
+                          HEAD
+                  OUTPUT_VARIABLE git_commit_out
+                  OUTPUT_STRIP_TRAILING_WHITESPACE
+                  ERROR_QUIET
+                  RESULT_VARIABLE git_commit_res)
+  if(${git_commit_res} EQUAL 0 AND NOT "${git_commit_out}" STREQUAL "")
+    set(git_commit "${git_commit_out}")
+  endif()
+
+  execute_process(COMMAND ${GIT_EXECUTABLE} -C "${AOM_ROOT}" log -1
+                          --format=%cs
+                  OUTPUT_VARIABLE git_date_out
+                  OUTPUT_STRIP_TRAILING_WHITESPACE
+                  ERROR_QUIET
+                  RESULT_VARIABLE git_date_res)
+  if(${git_date_res} EQUAL 0 AND NOT "${git_date_out}" STREQUAL "")
+    set(git_commit_date "${git_date_out}")
+  endif()
 endif()
 
 if("${aom_version}" STREQUAL "")
@@ -57,10 +88,35 @@ if(EXISTS "${version_file}")
   endif()
 endif()
 
-if(NOT "${aom_version}" STREQUAL "${last_aom_version}")
+set(needs_update FALSE)
+if(NOT EXISTS "${version_file}")
+  set(needs_update TRUE)
+elseif(NOT "${aom_version}" STREQUAL "${last_aom_version}")
+  set(needs_update TRUE)
+else()
+  file(READ "${version_file}" version_file_contents)
+  string(FIND "${version_file_contents}"
+              "#define AOM_COMPILER_ID \"${compiler_id}\"" cid_pos)
+  string(FIND "${version_file_contents}"
+              "#define AOM_COMPILER_VERSION \"${compiler_version}\"" cver_pos)
+  string(FIND "${version_file_contents}"
+              "#define AOM_GIT_COMMIT \"${git_commit}\"" gcom_pos)
+  string(FIND "${version_file_contents}"
+              "#define AOM_GIT_COMMIT_DATE \"${git_commit_date}\"" gdate_pos)
+  if(cid_pos EQUAL -1 OR cver_pos EQUAL -1 OR gcom_pos EQUAL -1 OR
+     gdate_pos EQUAL -1)
+    set(needs_update TRUE)
+  endif()
+endif()
+
+if(needs_update)
   # TODO(tomfinegan): Perl dependency is unnecessary. CMake can do everything
   # that is done by version.pl on its own (if a bit more verbosely...).
   execute_process(COMMAND ${PERL_EXECUTABLE} "${AOM_ROOT}/cmake/version.pl"
                           --version_data=${aom_version}
-                          --version_filename=${version_file} VERBATIM)
+                          --version_filename=${version_file}
+                          --compiler_id=${compiler_id}
+                          --compiler_version=${compiler_version}
+                          --git_commit=${git_commit}
+                          --git_commit_date=${git_commit_date} VERBATIM)
 endif()

@@ -227,7 +227,9 @@ add_custom_command(OUTPUT "${AOM_CONFIG_DIR}/config/aom_version.h"
                            -DAOM_CONFIG_DIR=${AOM_CONFIG_DIR}
                            -DAOM_ROOT=${AOM_ROOT}
                            -DGIT_EXECUTABLE=${GIT_EXECUTABLE}
-                           -DPERL_EXECUTABLE=${PERL_EXECUTABLE} -P
+                           -DPERL_EXECUTABLE=${PERL_EXECUTABLE}
+                           -DCOMPILER_ID=${CMAKE_C_COMPILER_ID}
+                           -DCOMPILER_VERSION=${CMAKE_C_COMPILER_VERSION} -P
                            "${AOM_ROOT}/cmake/version.cmake"
                    COMMENT "Writing aom_version.h"
                    VERBATIM)
@@ -237,6 +239,8 @@ add_custom_target(aom_version_check
                                            -DAOM_ROOT=${AOM_ROOT}
                                            -DGIT_EXECUTABLE=${GIT_EXECUTABLE}
                                            -DPERL_EXECUTABLE=${PERL_EXECUTABLE}
+                                           -DCOMPILER_ID=${CMAKE_C_COMPILER_ID}
+                                           -DCOMPILER_VERSION=${CMAKE_C_COMPILER_VERSION}
                                            -P "${AOM_ROOT}/cmake/version.cmake"
                   COMMENT "Updating version info if necessary."
                   VERBATIM)
@@ -248,6 +252,8 @@ if(BUILD_SHARED_LIBS AND NOT MSVC)
                                            -DAOM_ROOT=${AOM_ROOT}
                                            -DGIT_EXECUTABLE=${GIT_EXECUTABLE}
                                            -DPERL_EXECUTABLE=${PERL_EXECUTABLE}
+                                           -DCOMPILER_ID=${CMAKE_C_COMPILER_ID}
+                                           -DCOMPILER_VERSION=${CMAKE_C_COMPILER_VERSION}
                                            -P "${AOM_ROOT}/cmake/version.cmake")
 endif()
 
@@ -549,6 +555,7 @@ if(CONFIG_AV1_ENCODER)
                           $<TARGET_OBJECTS:aom_common_app_util>
                           $<TARGET_OBJECTS:aom_encoder_app_util>
                           $<TARGET_OBJECTS:aom_encoder_stats>)
+    add_dependencies(aomenc aom_version)
     list(APPEND AOM_APP_TARGETS aomenc)
   endif()
 

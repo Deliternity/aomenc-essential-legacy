@@ -30,6 +30,7 @@ enum TestDecodeFatality {
 
 typedef struct av1_codec_arg_definitions {
   arg_def_t help;
+  arg_def_t version;
   arg_def_t debugmode;
   arg_def_t outputfile;
   arg_def_t use_nv12;

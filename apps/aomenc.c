@@ -12,6 +12,7 @@
 #include "apps/aomenc.h"
 
 #include "config/aom_config.h"
+#include "config/aom_version.h"
 
 #include <assert.h>
 #include <ctype.h>
@@ -295,6 +296,7 @@ static const int av1_arg_ctrl_map[] = { AOME_SET_CPUUSED,
 
 static const arg_def_t *const main_args[] = {
   &g_av1_codec_arg_defs.help,
+  &g_av1_codec_arg_defs.version,
   &g_av1_codec_arg_defs.use_cfg,
   &g_av1_codec_arg_defs.debugmode,
   &g_av1_codec_arg_defs.outputfile,
@@ -526,6 +528,45 @@ static const arg_def_t *const av1_key_val_args[] = {
 
 static const arg_def_t *const no_args[] = { NULL };
 
+static void print_build_feature(FILE *fout, const char *name, int enabled,
+                                int use_color) {
+  fprintf(fout, "  %-14s: %s%s%s\n", name,
+          use_color ? (enabled ? "\033[0;32m" : "\033[0;31m") : "",
+          enabled ? "Yes" : "No", use_color ? "\033[0m" : "");
+}
+
+static void show_version(FILE *fout) {
+#ifdef NDEBUG
+#define AOM_BUILD_TYPE_STRING "release"
+#else
+#define AOM_BUILD_TYPE_STRING "debug"
+#endif
+  const char *no_color = getenv("NO_COLOR");
+  int use_color = (no_color == NULL || no_color[0] == '\0');
+#ifdef _WIN32
+  use_color = 0;
+#endif
+
+  fprintf(fout, "aomenc-essential %s (%s)\n", aom_codec_version_str(),
+          AOM_BUILD_TYPE_STRING);
+  fprintf(fout, "\n* Compiler\n  %s version %s\n", AOM_COMPILER_ID,
+          AOM_COMPILER_VERSION);
+  fprintf(fout, "\n* Date Info\n  Commit Date:  %s (%s)\n",
+          AOM_GIT_COMMIT_DATE, AOM_GIT_COMMIT);
+  fprintf(fout, "\n* Features:\n");
+#if CONFIG_FFMS2
+  print_build_feature(fout, "FFMS2", 1, use_color);
+#else
+  print_build_feature(fout, "FFMS2", 0, use_color);
+#endif
+#if CONFIG_WEBM_IO
+  print_build_feature(fout, "WEBM", 1, use_color);
+#else
+  print_build_feature(fout, "WEBM", 0, use_color);
+#endif
+#undef AOM_BUILD_TYPE_STRING
+}
+
 static void show_help(FILE *fout, int shorthelp) {
   fprintf(fout, "Usage: %s <options> -o dst_filename src_filename\n",
           exec_name);
@@ -716,6 +757,9 @@ static void parse_global_config(struct AvxEncoderConfig *global, char ***argv) {
       }
     } else if (arg_match(&arg, &g_av1_codec_arg_defs.help, argi)) {
       show_help(stdout, 0);
+      exit(EXIT_SUCCESS);
+    } else if (arg_match(&arg, &g_av1_codec_arg_defs.version, argi)) {
+      show_version(stdout);
       exit(EXIT_SUCCESS);
     } else if (arg_match(&arg, &g_av1_codec_arg_defs.codecarg, argi)) {
       global->codec = get_aom_encoder_by_short_name(arg.val);
@@ -2333,7 +2377,11 @@ int main(int argc, const char **argv_) {
   }
   parse_global_config(&global, &argv);
 
-  if (argc < 2) usage_exit();
+  if (argc < 2) {
+    show_version(stderr);
+    fprintf(stderr, "\n");
+    usage_exit();
+  }
 
   switch (global.color_type) {
     case I420: input.fmt = AOM_IMG_FMT_I420; break;
