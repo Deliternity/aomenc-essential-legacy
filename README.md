@@ -11,6 +11,10 @@ A sensible-defaults and quality-of-life fork of upstream `libaom` / `aomenc`.
 - **Detailed `--version` output**: Shows version, compiler, commit info, and enabled features (also displayed when invoked with no arguments).
 - **Streamlined `--help`**: Displays commonly used options; use `--full-help` for the complete option list.
 
+## Automatic builds
+
+This repository follows a rolling-release model: every commit pushed to `main` automatically triggers CI builds for Windows, macOS, and Linux (both Generic and Optimized LTO + PGO binaries with static FFMS2 and WebM support), which are published to the [latest release](https://github.com/nekotrix/aomenc-essential/releases/latest).
+
 ## Building from Source
 
 Based on the [codecs.wiki `aomenc` build guide](https://codecs.wiki/docs/encoders/aomenc):
