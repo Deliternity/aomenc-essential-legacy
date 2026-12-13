@@ -14,6 +14,7 @@
 #include "config/aom_config.h"
 
 #include <assert.h>
+#include <ctype.h>
 #include <inttypes.h>
 #include <limits.h>
 #include <math.h>
@@ -42,6 +43,9 @@
 #include "common/webmenc.h"
 #endif
 
+#if CONFIG_FFMS2
+#include "common/ffms2input.h"
+#endif
 #include "common/y4minput.h"
 #include "examples/encoder_util.h"
 #include "stats/aomstats.h"
@@ -108,12 +112,48 @@ static int read_frame(struct AvxInputContext *input_ctx, aom_image_t *img) {
 
   if (input_ctx->file_type == FILE_TYPE_Y4M) {
     if (y4m_input_fetch_frame(y4m, f, img) < 1) return 0;
+#if CONFIG_FFMS2
+  } else if (input_ctx->file_type == FILE_TYPE_FFMS2) {
+    return ffms2_input_fetch_frame(&input_ctx->ffms2, img);
+#endif
   } else {
     shortread = read_yuv_frame(input_ctx, img);
   }
 
   return !shortread;
 }
+
+#if CONFIG_FFMS2
+static int ascii_strcasecmp(const char *a, const char *b) {
+  while (*a && *b) {
+    const int ca = tolower((unsigned char)*a);
+    const int cb = tolower((unsigned char)*b);
+    if (ca != cb) return ca - cb;
+    ++a;
+    ++b;
+  }
+  return tolower((unsigned char)*a) - tolower((unsigned char)*b);
+}
+
+static int file_has_raw_or_y4m_extension(const char *filename) {
+  const char *slash = strrchr(filename, '/');
+  const char *backslash = strrchr(filename, '\\');
+  const char *base = filename;
+  if (slash && (!backslash || slash > backslash)) {
+    base = slash + 1;
+  } else if (backslash) {
+    base = backslash + 1;
+  }
+  const char *dot = strrchr(base, '.');
+  if (!dot) return 1;
+  return ascii_strcasecmp(dot, ".y4m") == 0 ||
+         ascii_strcasecmp(dot, ".yuv") == 0 ||
+         ascii_strcasecmp(dot, ".i420") == 0 ||
+         ascii_strcasecmp(dot, ".yv12") == 0 ||
+         ascii_strcasecmp(dot, ".nv12") == 0 ||
+         ascii_strcasecmp(dot, ".raw") == 0;
+}
+#endif
 
 static int file_is_y4m(const char detect[4]) {
   if (memcmp(detect, "YUV4", 4) == 0) {
@@ -556,6 +596,16 @@ struct stream_config {
   unsigned int enable_rate_guide_deltaq;
   const char *rate_distribution_info;
   aom_color_range_t color_range;
+#if CONFIG_FFMS2
+  aom_color_primaries_t color_primaries;
+  int has_color_primaries;
+  aom_transfer_characteristics_t transfer_characteristics;
+  int has_transfer_characteristics;
+  aom_matrix_coefficients_t matrix_coefficients;
+  int has_matrix_coefficients;
+  aom_chroma_sample_position_t chroma_sample_position;
+  int has_chroma_sample_position;
+#endif
   const char *two_pass_input;
   const char *two_pass_output;
   int two_pass_width;
@@ -804,6 +854,26 @@ static void open_input_file(struct AvxInputContext *input,
       input->color_range = input->y4m.color_range;
     } else
       fatal("Unsupported Y4M stream.");
+#if CONFIG_FFMS2
+  } else if (strcmp(input->filename, "-") != 0 && input->length > 0 &&
+             !file_has_raw_or_y4m_extension(input->filename)) {
+    fclose(input->file);
+    input->file = NULL;
+    input->length = 0;
+    if (ffms2_input_open(&input->ffms2, input->filename) < 0) {
+      fatal("Failed to open input file with FFMS2.");
+    }
+    input->file_type = FILE_TYPE_FFMS2;
+    input->width = (uint32_t)input->ffms2.pic_w;
+    input->height = (uint32_t)input->ffms2.pic_h;
+    input->pixel_aspect_ratio.numerator = input->ffms2.par_n;
+    input->pixel_aspect_ratio.denominator = input->ffms2.par_d;
+    input->framerate.numerator = input->ffms2.fps_n;
+    input->framerate.denominator = input->ffms2.fps_d;
+    input->fmt = input->ffms2.aom_fmt;
+    input->bit_depth = input->ffms2.bit_depth;
+    input->color_range = input->ffms2.color_range;
+#endif
   } else if (input->detect.buf_read == 4 && fourcc_is_ivf(input->detect.buf)) {
     fatal("IVF is not supported as input.");
   } else {
@@ -812,6 +882,12 @@ static void open_input_file(struct AvxInputContext *input,
 }
 
 static void close_input_file(struct AvxInputContext *input) {
+#if CONFIG_FFMS2
+  if (input->file_type == FILE_TYPE_FFMS2) {
+    ffms2_input_close(&input->ffms2);
+    return;
+  }
+#endif
   fclose(input->file);
   if (input->file_type == FILE_TYPE_Y4M) y4m_input_close(&input->y4m);
 }
@@ -1331,6 +1407,9 @@ static const char *file_type_to_string(enum VideoFileType t) {
   switch (t) {
     case FILE_TYPE_RAW: return "RAW";
     case FILE_TYPE_Y4M: return "Y4M";
+#if CONFIG_FFMS2
+    case FILE_TYPE_FFMS2: return "FFMS2";
+#endif
     default: return "Other";
   }
 }
@@ -1524,6 +1603,15 @@ static void setup_pass(struct stream_state *stream,
   stream->frames_out = 0;
 }
 
+#if CONFIG_FFMS2
+static int has_config_arg_ctrl(const struct stream_config *config, int key) {
+  for (int i = 0; i < config->arg_ctrl_cnt; ++i) {
+    if (config->arg_ctrls[i][0] == key) return 1;
+  }
+  return 0;
+}
+#endif
+
 static void initialize_encoder(struct stream_state *stream,
                                struct AvxEncoderConfig *global) {
   int i;
@@ -1536,6 +1624,38 @@ static void initialize_encoder(struct stream_state *stream,
   aom_codec_enc_init(&stream->encoder, global->codec, &stream->config.cfg,
                      flags);
   ctx_exit_on_error(&stream->encoder, "Failed to initialize encoder");
+
+#if CONFIG_FFMS2
+  if (stream->config.has_color_primaries &&
+      !has_config_arg_ctrl(&stream->config, AV1E_SET_COLOR_PRIMARIES)) {
+    AOM_CODEC_CONTROL_TYPECHECKED(&stream->encoder, AV1E_SET_COLOR_PRIMARIES,
+                                  stream->config.color_primaries);
+    ctx_exit_on_error(&stream->encoder, "Failed to set color primaries");
+  }
+  if (stream->config.has_transfer_characteristics &&
+      !has_config_arg_ctrl(&stream->config,
+                           AV1E_SET_TRANSFER_CHARACTERISTICS)) {
+    AOM_CODEC_CONTROL_TYPECHECKED(&stream->encoder,
+                                  AV1E_SET_TRANSFER_CHARACTERISTICS,
+                                  stream->config.transfer_characteristics);
+    ctx_exit_on_error(&stream->encoder,
+                      "Failed to set transfer characteristics");
+  }
+  if (stream->config.has_matrix_coefficients &&
+      !has_config_arg_ctrl(&stream->config, AV1E_SET_MATRIX_COEFFICIENTS)) {
+    AOM_CODEC_CONTROL_TYPECHECKED(&stream->encoder,
+                                  AV1E_SET_MATRIX_COEFFICIENTS,
+                                  stream->config.matrix_coefficients);
+    ctx_exit_on_error(&stream->encoder, "Failed to set matrix coefficients");
+  }
+  if (stream->config.has_chroma_sample_position &&
+      !has_config_arg_ctrl(&stream->config, AV1E_SET_CHROMA_SAMPLE_POSITION)) {
+    AOM_CODEC_CONTROL_TYPECHECKED(&stream->encoder,
+                                  AV1E_SET_CHROMA_SAMPLE_POSITION,
+                                  stream->config.chroma_sample_position);
+    ctx_exit_on_error(&stream->encoder, "Failed to set chroma sample position");
+  }
+#endif
 
   for (i = 0; i < stream->config.arg_ctrl_cnt; i++) {
     int ctrl = stream->config.arg_ctrls[i][0];
@@ -1988,6 +2108,11 @@ static int compute_total_frames(const struct AvxInputContext *input,
                                 const struct AvxEncoderConfig *global) {
   int file_frames = -1;
 
+#if CONFIG_FFMS2
+  if (input->file_type == FILE_TYPE_FFMS2) {
+    file_frames = input->ffms2.num_frames;
+  } else
+#endif
   if (input->length > 0 && input->file != NULL) {
     const uint64_t bps = (input->bit_depth > 8) ? 2 : 1;
     const uint64_t y_bytes =
@@ -2515,6 +2640,23 @@ int main(int argc, const char **argv_) {
     FOREACH_STREAM(stream, streams) {
       set_stream_dimensions(stream, input.width, input.height);
       stream->config.color_range = input.color_range;
+#if CONFIG_FFMS2
+      if (input.file_type == FILE_TYPE_FFMS2) {
+        stream->config.color_primaries = input.ffms2.color_primaries;
+        stream->config.has_color_primaries = input.ffms2.has_color_primaries;
+        stream->config.transfer_characteristics =
+            input.ffms2.transfer_characteristics;
+        stream->config.has_transfer_characteristics =
+            input.ffms2.has_transfer_characteristics;
+        stream->config.matrix_coefficients = input.ffms2.matrix_coefficients;
+        stream->config.has_matrix_coefficients =
+            input.ffms2.has_matrix_coefficients;
+        stream->config.chroma_sample_position =
+            input.ffms2.chroma_sample_position;
+        stream->config.has_chroma_sample_position =
+            input.ffms2.has_chroma_sample_position;
+      }
+#endif
     }
     FOREACH_STREAM(stream, streams) { validate_stream_config(stream, &global); }
 
@@ -2616,6 +2758,17 @@ int main(int argc, const char **argv_) {
     struct aom_usec_timer pass_timer;
     aom_usec_timer_start(&pass_timer);
 
+#if CONFIG_FFMS2
+    if (input.file_type == FILE_TYPE_FFMS2 && global.skip_frames > 0) {
+      if (global.skip_frames >= input.ffms2.num_frames) {
+        frame_avail = 0;
+      } else {
+        input.ffms2.current_frame = global.skip_frames;
+        frames_in = global.skip_frames;
+      }
+    }
+#endif
+
     while (frame_avail || got_data) {
       struct aom_usec_timer timer;
 
@@ -2702,6 +2855,26 @@ int main(int argc, const char **argv_) {
                                   aom_usec_timer_elapsed(&pass_timer), 0);
         }
 
+#if CONFIG_FFMS2
+        if (input.file_type == FILE_TYPE_FFMS2) {
+          const int ffms2_total =
+              global.limit ? AOMMIN(global.limit, input.ffms2.num_frames)
+                           : input.ffms2.num_frames;
+          if (!got_data && streams != NULL && !streams->frames_out) {
+            lagged_count = seen_frames;
+          } else if (ffms2_total > global.skip_frames) {
+            const int64_t frame_in_lagged = (seen_frames - lagged_count) * 1000;
+            const int64_t rate =
+                cx_time ? frame_in_lagged * (int64_t)1000000 / cx_time : 0;
+            int64_t remaining = 1000 * (ffms2_total - global.skip_frames -
+                                        seen_frames + lagged_count);
+            if (remaining < 0) remaining = 0;
+            average_rate =
+                (average_rate <= 0) ? rate : (average_rate * 7 + rate) / 8;
+            estimated_time_left = average_rate ? remaining / average_rate : -1;
+          }
+        } else
+#endif
         if (!got_data && input.length && streams != NULL &&
             !streams->frames_out) {
           lagged_count = global.limit ? seen_frames : ftello(input.file);

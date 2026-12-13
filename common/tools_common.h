@@ -22,6 +22,9 @@
 #include "aom_ports/mem.h"
 
 #if CONFIG_AV1_ENCODER
+#if CONFIG_FFMS2
+#include "common/ffms2input.h"
+#endif
 #include "common/y4minput.h"
 #endif
 
@@ -83,6 +86,9 @@ enum VideoFileType {
   FILE_TYPE_RAW,
   FILE_TYPE_IVF,
   FILE_TYPE_Y4M,
+#if CONFIG_FFMS2
+  FILE_TYPE_FFMS2,
+#endif
   FILE_TYPE_WEBM
 };
 
@@ -115,6 +121,9 @@ struct AvxInputContext {
   uint32_t fourcc;
   struct AvxRational framerate;
 #if CONFIG_AV1_ENCODER
+#if CONFIG_FFMS2
+  ffms2_input ffms2;
+#endif
   y4m_input y4m;
 #endif
   aom_color_range_t color_range;

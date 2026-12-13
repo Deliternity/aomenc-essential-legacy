@@ -107,7 +107,7 @@ int write_webm_file_header(struct WebmOutputContext *webm_ctx,
     return -1;
   }
 
-  const uint64_t kTimecodeScale = 1000000;
+  const uint64_t kTimecodeScale = 1000;
   info->set_timecode_scale(kTimecodeScale);
   std::string version = "aomenc";
   if (!webm_ctx->debug) {
@@ -161,6 +161,13 @@ int write_webm_file_header(struct WebmOutputContext *webm_ctx,
     return -1;
   }
   video_track->set_codec_id("V_AV1");
+  if (cfg->g_timebase.num > 0 && cfg->g_timebase.den > 0) {
+    const uint64_t default_duration_ns =
+        (1000000000ULL * static_cast<uint64_t>(cfg->g_timebase.num) +
+         static_cast<uint64_t>(cfg->g_timebase.den) / 2) /
+        static_cast<uint64_t>(cfg->g_timebase.den);
+    video_track->set_default_duration(default_duration_ns);
+  }
 
   if (par->numerator > 1 || par->denominator > 1) {
     // TODO(fgalligan): Add support of DisplayUnit, Display Aspect Ratio type
@@ -204,9 +211,10 @@ int write_webm_block(struct WebmOutputContext *webm_ctx,
   }
   mkvmuxer::Segment *const segment =
       reinterpret_cast<mkvmuxer::Segment *>(webm_ctx->segment);
-  int64_t pts_ns = pkt->data.frame.pts * 1000000000ll * cfg->g_timebase.num /
+  int64_t pts_ns = (pkt->data.frame.pts * 1000000000ll * cfg->g_timebase.num +
+                    cfg->g_timebase.den / 2) /
                    cfg->g_timebase.den;
-  if (pts_ns <= webm_ctx->last_pts_ns) pts_ns = webm_ctx->last_pts_ns + 1000000;
+  if (pts_ns <= webm_ctx->last_pts_ns) pts_ns = webm_ctx->last_pts_ns + 1000;
   webm_ctx->last_pts_ns = pts_ns;
 
   if (!segment->AddFrame(static_cast<uint8_t *>(pkt->data.frame.buf),
