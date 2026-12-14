@@ -23,8 +23,8 @@ jobs:
             os: windows-latest
             platform: windows
             mode: optimized
-            arch_cflags: "-march=x86-64-v3 -mtune=znver2 -mno-gather"
-            dep_arch_cflags: "-march=x86-64-v3 -mtune=znver2"
+            arch_cflags: "-march=x86-64-v2 -mno-gather"
+            dep_arch_cflags: "-march=x86-64-v2"
             ext: ".exe"
           - name: "Windows_Generic"
             os: windows-latest
@@ -37,8 +37,8 @@ jobs:
             os: ubuntu-latest
             platform: linux
             mode: optimized
-            arch_cflags: "-march=x86-64-v3 -mtune=znver2 -mno-gather"
-            dep_arch_cflags: "-march=x86-64-v3 -mtune=znver2"
+            arch_cflags: "-march=x86-64-v2 -mno-gather"
+            dep_arch_cflags: "-march=x86-64-v2"
             ext: ""
           - name: "Linux_Generic"
             os: ubuntu-latest
