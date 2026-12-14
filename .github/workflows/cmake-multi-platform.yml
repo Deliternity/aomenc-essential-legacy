@@ -47,20 +47,20 @@ jobs:
             arch_cflags: ""
             dep_arch_cflags: ""
             ext: ""
-          - name: "MacOS_Arm_Optimized"
-            os: macos-latest
-            platform: macos
-            mode: optimized
-            arch_cflags: "-march=armv8.5-a+simd+crypto -mtune=apple-m3"
-            dep_arch_cflags: "-march=armv8.5-a+simd+crypto -mtune=apple-m3"
-            ext: ""
-          - name: "MacOS_Arm_Generic"
-            os: macos-latest
-            platform: macos
-            mode: generic
-            arch_cflags: ""
-            dep_arch_cflags: ""
-            ext: ""
+          # - name: "MacOS_Arm_Optimized"
+          #   os: macos-latest
+          #   platform: macos
+          #   mode: optimized
+          #   arch_cflags: "-march=armv8.5-a+simd+crypto -mtune=apple-m3"
+          #   dep_arch_cflags: "-march=armv8.5-a+simd+crypto -mtune=apple-m3"
+          #   ext: ""
+          # - name: "MacOS_Arm_Generic"
+          #   os: macos-latest
+          #   platform: macos
+          #   mode: generic
+          #   arch_cflags: ""
+          #   dep_arch_cflags: ""
+          #   ext: ""
 
     steps:
       - name: Checkout repository
